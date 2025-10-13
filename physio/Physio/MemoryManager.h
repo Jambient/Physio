@@ -31,7 +31,7 @@ public:
 	void Deallocate(void* ptr);
 
 	size_t GetBlockCount();
-
+	void PrintBlocks();
 
 private:
 	void MergeBlock(Header* header);

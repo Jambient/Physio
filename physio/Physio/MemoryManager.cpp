@@ -60,16 +60,21 @@ void* MemoryManager::Allocate(size_t bytes)
 				pNewFooter->canary = CANARY_VALUE;
 
 				Header* pNewHeader = (Header*)((char*)pNewFooter + sizeof(Footer));
-				pNewHeader->size = current->size - bytes - sizeof(Header) + sizeof(Footer);
+				pNewHeader->size = current->size - bytes - sizeof(Header) - sizeof(Footer);
 				pNewHeader->isFree = true;
 				pNewHeader->next = current->next;
 				pNewHeader->prev = current;
+
+				if (pNewHeader->next != nullptr)
+				{
+					pNewHeader->next->prev = pNewHeader;
+				}
 
 				current->next = pNewHeader;
 				current->size = bytes;
 			}
 
-			return current;
+			return (char*)current + sizeof(Header);
 		}
 
 		current = current->next;
@@ -103,6 +108,18 @@ size_t MemoryManager::GetBlockCount()
 	}
 
 	return count;
+}
+
+void MemoryManager::PrintBlocks()
+{
+	Header* current = frontHeader;
+	int i = 0;
+
+	while (current)
+	{
+		printf("Block %d: addr=%p, size=%zu, isFree=%d\n", i++, current, current->size, current->isFree);
+		current = current->next;
+	}
 }
 
 void MemoryManager::MergeBlock(Header* header)

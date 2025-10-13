@@ -317,17 +317,30 @@ int main(int argc, char** argv) {
     MemoryManager* memoryManager = MemoryManager::Get();
     memoryManager->Init(500);
     std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+    memoryManager->PrintBlocks();
 
     void* address = memoryManager->Allocate(8);
     std::cout << "Allocated Address: " << address << "\n";
     std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+    memoryManager->PrintBlocks();
 
     void* secondAddress = memoryManager->Allocate(8);
     std::cout << "Allocated Address: " << secondAddress << "\n";
     std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
 
+    memoryManager->PrintBlocks();
+
     memoryManager->Deallocate(address);
     std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+
+    memoryManager->Allocate(100);
+
+    memoryManager->PrintBlocks();
+
+    memoryManager->Deallocate(secondAddress);
+    std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+
+    memoryManager->PrintBlocks();
 
     // it will stick here until the program ends. 
     glutMainLoop();
