@@ -1,3 +1,9 @@
-Release
-Debug
 .vs
+*.obj
+*.log
+*.tlog
+*.recipe
+*.ilk
+*.idb
+*.pdb
+*.exe
