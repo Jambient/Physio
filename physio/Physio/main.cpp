@@ -13,7 +13,7 @@
 #include "Box.h"
 #include "Sphere.h"
 #include "optick.h"
-
+#include "MemoryManager.h"
 
 using namespace std::chrono;
 
@@ -313,6 +313,21 @@ int main(int argc, char** argv) {
     initScene(NUMBER_OF_BOXES, NUMBER_OF_SPHERES);
     glutDisplayFunc(display);
     glutIdleFunc(idle);
+
+    MemoryManager* memoryManager = MemoryManager::Get();
+    memoryManager->Init(500);
+    std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+
+    void* address = memoryManager->Allocate(8);
+    std::cout << "Allocated Address: " << address << "\n";
+    std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+
+    void* secondAddress = memoryManager->Allocate(8);
+    std::cout << "Allocated Address: " << secondAddress << "\n";
+    std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+
+    memoryManager->Deallocate(address);
+    std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
 
     // it will stick here until the program ends. 
     glutMainLoop();

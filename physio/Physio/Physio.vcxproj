@@ -22,6 +22,7 @@
     <ClCompile Include="Box.cpp" />
     <ClCompile Include="ColliderObject.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="MemoryManager.cpp" />
     <ClCompile Include="Sphere.cpp" />
     <ClCompile Include="Vec3.cpp" />
   </ItemGroup>
@@ -30,6 +31,7 @@
     <ClInclude Include="Callbacks.h" />
     <ClInclude Include="ColliderObject.h" />
     <ClInclude Include="globals.h" />
+    <ClInclude Include="MemoryManager.h" />
     <ClInclude Include="Sphere.h" />
     <ClInclude Include="Vec3.h" />
   </ItemGroup>
