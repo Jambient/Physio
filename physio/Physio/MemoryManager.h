@@ -23,15 +23,18 @@ public:
 	void operator=(const MemoryManager&) = delete;
 
 	static MemoryManager* Get();
+	static void Destroy();
 
 public:
 	void Init(size_t totalAllocationBytes);
+	bool HasInit();
 
 	void* Allocate(size_t bytes);
 	void Deallocate(void* ptr);
 
 	size_t GetBlockCount();
 	void PrintBlocks();
+	size_t GetUsedSize();
 
 private:
 	void MergeBlock(Header* header);
@@ -40,6 +43,8 @@ protected:
 	MemoryManager();
 
 	static MemoryManager* manager;
+	static Header* frontHeader;
 
-	Header* frontHeader = nullptr;
+public:
+	static constexpr size_t DEFAULT_SIZE = 1024 * 1024;
 };

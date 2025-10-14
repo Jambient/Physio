@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <GL/glut.h>
+#include <GL/freeglut.h>
 #include <list>
 #include <iostream>
 
@@ -30,10 +31,6 @@ using namespace std::chrono;
 #define LOOKDIR_X 10
 #define LOOKDIR_Y 0
 #define LOOKDIR_Z 0
-
-
-
-
 
 std::list<ColliderObject*> colliders;
 
@@ -167,8 +164,6 @@ void drawQuad(const Vec3& v1, const Vec3& v2, const Vec3& v3, const Vec3& v4) {
     glEnd();
 }
 
-
-
 // draw the entire scene
 void drawScene() {
     OPTICK_FRAME("drawScene");
@@ -301,6 +296,8 @@ int main(int argc, char** argv) {
     glutKeyboardFunc(keyboard);
     glutMouseFunc(mouse);
 
+    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
@@ -313,9 +310,9 @@ int main(int argc, char** argv) {
     glutDisplayFunc(display);
     glutIdleFunc(idle);
 
-    MemoryManager* memoryManager = MemoryManager::Get();
-    memoryManager->Init(500);
-    std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
+    MemoryManager::Get()->PrintBlocks();
+
+    /*std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
     memoryManager->PrintBlocks();
 
     void* address = memoryManager->Allocate(8);
@@ -339,9 +336,15 @@ int main(int argc, char** argv) {
     memoryManager->Deallocate(secondAddress);
     std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
 
-    memoryManager->PrintBlocks();
+    memoryManager->PrintBlocks();*/
 
-    // it will stick here until the program ends. 
     glutMainLoop();
+
+    for (ColliderObject* obj : colliders) {
+        // Make sure obj was deleted before arena is freed
+        delete obj;
+    }
+    colliders.clear();
+
     return 0;
 }

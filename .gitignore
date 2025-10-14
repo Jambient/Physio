@@ -7,3 +7,5 @@
 *.idb
 *.pdb
 *.exe
+*.iobj
+*.ipdb

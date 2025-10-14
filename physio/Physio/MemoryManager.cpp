@@ -1,18 +1,24 @@
 #include "MemoryManager.h"
 #include <cstdlib>
 #include <stdexcept>
+#include <string>
+#include <iostream>
 
 MemoryManager* MemoryManager::manager = nullptr;
+Header* MemoryManager::frontHeader = nullptr;
 
 MemoryManager::MemoryManager()
 {
+	Init(DEFAULT_SIZE);
 }
 
 MemoryManager* MemoryManager::Get()
 {
 	if (manager == nullptr)
 	{
-		manager = new MemoryManager();
+		void* pMem = malloc(sizeof(MemoryManager));
+		manager = new (pMem) MemoryManager();
+		std::atexit(&MemoryManager::Destroy);
 	}
 
 	return manager;
@@ -24,7 +30,7 @@ void MemoryManager::Init(size_t totalAllocationBytes)
 	Header* pHeader = (Header*)malloc(nRequestedBytes);
 	if (pHeader == nullptr)
 	{
-		throw std::runtime_error("Memory manager failed to allocate enough bytes");
+		throw std::runtime_error("Memory Manager failed to allocate enough bytes");
 	}
 
 	frontHeader = pHeader;
@@ -37,8 +43,39 @@ void MemoryManager::Init(size_t totalAllocationBytes)
 	pFooter->canary = CANARY_VALUE;
 }
 
+bool MemoryManager::HasInit()
+{
+	return frontHeader != nullptr;
+}
+
+void MemoryManager::Destroy()
+{
+	if (manager == nullptr) return;
+
+	size_t usedSize = Get()->GetUsedSize();
+	if (usedSize > 0)
+	{
+		std::cerr << "Memory Manager cleanup failed: " << usedSize << " bytes of non cleaned-up memory found.";
+		throw std::runtime_error("Memory manager failed clean-up");
+	}
+
+	if (frontHeader != nullptr)
+	{
+		free(frontHeader);
+		frontHeader = nullptr;
+	}
+
+	free(manager);
+	manager = nullptr;
+}
+
 void* MemoryManager::Allocate(size_t bytes)
 {
+	if (!HasInit())
+	{
+		throw std::runtime_error("Memory Manager must be initialized before attempting to allocate memory");
+	}
+
 	Header* current = frontHeader;
 
 	while (current != nullptr)
@@ -85,6 +122,11 @@ void* MemoryManager::Allocate(size_t bytes)
 
 void MemoryManager::Deallocate(void* ptr)
 {
+	if (!HasInit())
+	{
+		throw std::runtime_error("Memory Manager must be initialized before attempting to de-allocate memory");
+	}
+
 	if (ptr == nullptr)
 	{
 		return;
@@ -115,11 +157,28 @@ void MemoryManager::PrintBlocks()
 	Header* current = frontHeader;
 	int i = 0;
 
-	while (current)
+	while (current != nullptr)
 	{
 		printf("Block %d: addr=%p, size=%zu, isFree=%d\n", i++, current, current->size, current->isFree);
 		current = current->next;
 	}
+}
+
+size_t MemoryManager::GetUsedSize()
+{
+	Header* current = frontHeader;
+	size_t size = 0;
+
+	while (current != nullptr)
+	{
+		if (!current->isFree)
+		{
+			size += current->size;
+		}
+		current = current->next;
+	}
+
+	return size;
 }
 
 void MemoryManager::MergeBlock(Header* header)
