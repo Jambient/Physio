@@ -246,8 +246,7 @@ void mouse(int button, int state, int x, int y) {
         Vec3 clickedWorldPos = screenToWorld(x, y);
 
         // Calculate the ray direction from the camera position to the clicked point
-        Vec3 rayDirection = clickedWorldPos - cameraPosition;
-        rayDirection.normalise();
+        Vec3 rayDirection = (clickedWorldPos - cameraPosition).normalized();
 
         // Perform a ray-box intersection test and remove the clicked box
         bool clickedBoxOK = false;
@@ -257,7 +256,7 @@ void mouse(int button, int state, int x, int y) {
             if (rayBoxIntersection(cameraPosition, rayDirection, box)) {
                 // Calculate the distance between the camera and the intersected box
                 Vec3 diff = box->position - cameraPosition;
-                float distance = diff.length();
+                float distance = diff.magnitude();
 
                 // Update the clicked box index if this box is closer to the camera
                 if (distance < minIntersectionDistance) {

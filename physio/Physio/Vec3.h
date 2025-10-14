@@ -9,24 +9,64 @@ public:
     Vec3() : x(0.0f), y(0.0f), z(0.0f) {}
     Vec3(float x, float y, float z) : x(x), y(y), z(z) {}
 
-    // overload the minus operator
-    Vec3 operator-(const Vec3& other) const {
-        return Vec3(x - other.x, y - other.y, z - other.z);
-    }
+	float magnitude() const
+	{
+		return sqrtf(x * x + y * y + z * z);
+	}
 
-    // Normalize the vector
-    void normalise() {
-        float length = std::sqrt(x * x + y * y + z * z);
-        if (length != 0) {
-            x /= length;
-            y /= length;
-            z /= length;
-        }
-    }
+	float sqrMagnitude() const
+	{
+		return x * x + y * y + z * z;
+	}
 
-    // get the length of a vector
-    float length() const {
-        return std::sqrt(x * x + y * y + z * z);
-    }
+	void normalize()
+	{
+		*this = normalized();
+	}
+
+	Vec3 normalized() const
+	{
+		float mag = magnitude();
+		return mag > 0.0f ? *this / mag : Vec3();
+	}
+
+	Vec3 operator*(float scalar) const
+	{
+		return Vec3(x * scalar, y * scalar, z * scalar);
+	}
+
+	Vec3 operator/(float scalar) const
+	{
+		return Vec3(x / scalar, y / scalar, z / scalar);
+	}
+
+	Vec3 operator+(const Vec3& other) const
+	{
+		return Vec3(x + other.x, y + other.y, z + other.z);
+	}
+
+	Vec3 operator-(const Vec3& other) const
+	{
+		return Vec3(x - other.x, y - other.y, z - other.z);
+	}
+
+	void operator+=(const Vec3& other)
+	{
+		x += other.x;
+		y += other.y;
+		z += other.z;
+	}
+
+	void operator-=(const Vec3& other)
+	{
+		x -= other.x;
+		y -= other.y;
+		z -= other.z;
+	}
+
+	static float Dot(const Vec3& a, const Vec3& b)
+	{
+		return a.x * b.x + a.y * b.y + a.z * b.z;
+	}
 };
 

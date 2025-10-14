@@ -14,19 +14,13 @@ public:
     Vec3 colour;
 
     // if two colliders collide, push them away from each other
-    void resolveCollision(ColliderObject* a, ColliderObject* b) {
-        Vec3 normal = { a->position.x - b->position.x, a->position.y - b->position.y, a->position.z - b->position.z };
-        float length = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
-
-        // Normalize the normal vector
-        normal.normalise();
-
-        float relativeVelocityX = a->velocity.x - b->velocity.x;
-        float relativeVelocityY = a->velocity.y - b->velocity.y;
-        float relativeVelocityZ = a->velocity.z - b->velocity.z;
+    void resolveCollision(ColliderObject* a, ColliderObject* b) 
+    {
+        Vec3 normal = (a->position - b->position).normalized();
+        Vec3 relativeVelocity = a->velocity - b->velocity;
 
         // Compute the relative velocity along the normal
-        float impulse = relativeVelocityX * normal.x + relativeVelocityY * normal.y + relativeVelocityZ * normal.z;
+        float impulse = Vec3::Dot(relativeVelocity, normal);
 
         // Ignore collision if objects are moving away from each other
         if (impulse > 0) {
@@ -38,13 +32,8 @@ public:
         float dampening = 0.9f; // Dampening factor (0.9 = 10% energy reduction)
         float j = -(1.0f + e) * impulse * dampening;
 
-        // Apply the impulse to the colliders' velocities
-        a->velocity.x += j * normal.x;
-        a->velocity.y += j * normal.y;
-        a->velocity.z += j * normal.z;
-        b->velocity.x -= j * normal.x;
-        b->velocity.y -= j * normal.y;
-        b->velocity.z -= j * normal.z;
+        a->velocity += normal * j;
+        b->velocity -= normal * j;
     }
 
     // are two colliders colliding?
