@@ -46,5 +46,5 @@ protected:
 	static Header* frontHeader;
 
 public:
-	static constexpr size_t DEFAULT_SIZE = 1024 * 1024;
+	static constexpr size_t DEFAULT_SIZE = 1024 * 1024 * 20;
 };

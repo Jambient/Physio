@@ -15,12 +15,9 @@
 #include "Sphere.h"
 #include "optick.h"
 #include "MemoryManager.h"
+#include "World.h"
 
 using namespace std::chrono;
-
-// this is the number of falling physical items. 
-#define NUMBER_OF_BOXES 50
-#define NUMBER_OF_SPHERES 50
 
 // these is where the camera is, where it is looking and the bounds of the continaing box. You shouldn't need to alter these
 
@@ -32,51 +29,22 @@ using namespace std::chrono;
 #define LOOKDIR_Y 0
 #define LOOKDIR_Z 0
 
-std::list<ColliderObject*> colliders;
+World* world;
 
 void initScene(int boxCount, int sphereCount) {
-    for (int i = 0; i < boxCount; ++i) {
-        Box* box = new Box();
+    for (int i = 0; i < boxCount + sphereCount; i++)
+    {
+        Vec3 position = Vec3(
+            RAND_RANGE(0.0f, 20.0f),
+            RAND_RANGE(10.0f, 11.0f),
+            RAND_RANGE(0.0f, 20.0f)
+        );
+        Vec3 size = Vec3(1.0f);
+        Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
+        Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
+        GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;
 
-        // Assign random x, y, and z positions within specified ranges
-        box->position.x = static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 20.0f));
-        box->position.y = 10.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 1.0f));
-        box->position.z = static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 20.0f));
-
-        box->size = {1.0f, 1.0f, 1.0f};
-
-        // Assign random x-velocity between -1.0f and 1.0f
-        float randomXVelocity = -1.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 2.0f));
-        box->velocity = {randomXVelocity, 0.0f, 0.0f};
-
-        // Assign a random color to the box
-        box->colour.x = static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
-        box->colour.y = static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
-        box->colour.z = static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
-
-        colliders.push_back(box);
-    }
-
-    for (int i = 0; i < sphereCount; ++i) {
-        Sphere* sphere = new Sphere;
-
-        // Assign random x, y, and z positions within specified ranges
-        sphere->position.x = static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 20.0f));
-        sphere->position.y = 10.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 1.0f));
-        sphere->position.z = static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 20.0f));
-
-        sphere->size = { 1.0f, 1.0f, 1.0f };
-
-        // Assign random x-velocity between -1.0f and 1.0f
-        float randomXVelocity = -1.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 2.0f));
-        sphere->velocity = { randomXVelocity, 0.0f, 0.0f };
-
-        // Assign a random color to the box
-        sphere->colour.x = static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
-        sphere->colour.y = static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
-        sphere->colour.z = static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
-
-        colliders.push_back(sphere);
+        world->CreateEntity(position, size, velocity, color, geometry);
     }
 }
 
@@ -146,11 +114,13 @@ void updatePhysics(const float deltaTime) {
     //  and add the pointer to that region's list.
     // Then, run two threads with the code below (changing 'colliders' to be the region's list)
 
-    for (ColliderObject* box : colliders) { 
+    /*for (ColliderObject* box : colliders) { 
         
         box->update(&colliders, deltaTime);
         
-    }
+    }*/
+
+    world->Update(deltaTime);
 }
 
 // draw the sides of the containing area
@@ -197,8 +167,33 @@ void drawScene() {
     Vec3 backWallV4(maxX, 0.0f, minZ);
     drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
 
-    for (ColliderObject* box : colliders) {
-        box->draw();
+    for (Entity object = 0; object < MAX_OBJECTS; object++) 
+    {
+        const Vec3& position = world->positions[object];
+        const Vec3& color = world->colors[object];
+        const Vec3& size = world->sizes[object];
+        const GeometryType geometry = world->geometries[object];
+
+        glPushMatrix();
+        glTranslatef(position.x, position.y, position.z);
+        GLfloat diffuseMaterial[] = { color.x, color.y, color.z, 1.0f };
+        glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
+        glScalef(size.x, size.y, size.z);
+        glRotatef(-90, 1, 0, 0);
+        
+        switch (geometry)
+        {
+        case GeometryType::BOX:
+            glutSolidCube(1.0);
+            break;
+        case GeometryType::SPHERE:
+            glutSolidSphere(0.5, 5, 5);
+            break;
+        default:
+            break;
+        }
+
+        glPopMatrix();
     }
 }
 
@@ -247,19 +242,19 @@ void mouse(int button, int state, int x, int y) {
         bool clickedBoxOK = false;
         float minIntersectionDistance = std::numeric_limits<float>::max();
 
-        for (ColliderObject* box : colliders) {
-            if (rayBoxIntersection(cameraPosition, rayDirection, box)) {
-                // Calculate the distance between the camera and the intersected box
-                Vec3 diff = box->position - cameraPosition;
-                float distance = diff.magnitude();
+        //for (ColliderObject* box : colliders) {
+        //    if (rayBoxIntersection(cameraPosition, rayDirection, box)) {
+        //        // Calculate the distance between the camera and the intersected box
+        //        Vec3 diff = box->position - cameraPosition;
+        //        float distance = diff.magnitude();
 
-                // Update the clicked box index if this box is closer to the camera
-                if (distance < minIntersectionDistance) {
-                    clickedBoxOK = true;
-                    minIntersectionDistance = distance;
-                }
-            }
-        }
+        //        // Update the clicked box index if this box is closer to the camera
+        //        if (distance < minIntersectionDistance) {
+        //            clickedBoxOK = true;
+        //            minIntersectionDistance = distance;
+        //        }
+        //    }
+        //}
 
         // Remove the clicked box if any
         if (clickedBoxOK != false) {
@@ -274,9 +269,9 @@ void keyboard(unsigned char key, int x, int y) {
     const float impulseMagnitude = 20.0f; // Upward impulse magnitude
 
     if (key == ' ') { // Spacebar key
-        for (ColliderObject* box : colliders) {
+        /*for (ColliderObject* box : colliders) {
             box->velocity.y += impulseMagnitude;
-        }
+        }*/
     }
     else if (key == '1') { // 1
 
@@ -293,6 +288,9 @@ int main(int argc, char** argv) {
     glutInitWindowSize(1920, 1080);
     glutCreateWindow("Simple Physics Simulation");
 
+    world = new World();
+    //MemoryManager::Get()->PrintBlocks();
+
     glutKeyboardFunc(keyboard);
     glutMouseFunc(mouse);
 
@@ -306,11 +304,9 @@ int main(int argc, char** argv) {
     gluPerspective(45.0, 800.0 / 600.0, 0.1, 100.0);
     glMatrixMode(GL_MODELVIEW);
 
-    initScene(NUMBER_OF_BOXES, NUMBER_OF_SPHERES);
+    initScene(MAX_OBJECTS / 2, MAX_OBJECTS / 2);
     glutDisplayFunc(display);
     glutIdleFunc(idle);
-
-    MemoryManager::Get()->PrintBlocks();
 
     /*std::cout << "Memory Block Count: " << memoryManager->GetBlockCount() << "\n";
     memoryManager->PrintBlocks();
@@ -340,11 +336,7 @@ int main(int argc, char** argv) {
 
     glutMainLoop();
 
-    for (ColliderObject* obj : colliders) {
-        // Make sure obj was deleted before arena is freed
-        delete obj;
-    }
-    colliders.clear();
+    delete world;
 
     return 0;
 }

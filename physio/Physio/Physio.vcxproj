@@ -24,6 +24,8 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MemoryManager.cpp" />
     <ClCompile Include="Sphere.cpp" />
+    <ClCompile Include="UniformGrid.cpp" />
+    <ClCompile Include="World.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Box.h" />
@@ -32,7 +34,9 @@
     <ClInclude Include="globals.h" />
     <ClInclude Include="MemoryManager.h" />
     <ClInclude Include="Sphere.h" />
+    <ClInclude Include="UniformGrid.h" />
     <ClInclude Include="Vec3.h" />
+    <ClInclude Include="World.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
