@@ -1,0 +1,284 @@
+#include "Physio.h"
+#include "Callbacks.h"
+#include "globals.h"
+#include "World.h"
+#include "InputManager.h"
+#include "Camera.h"
+
+#include <GL/glut.h>
+#include <GL/freeglut.h>
+#include <chrono>
+#include <iostream>
+
+using namespace std::chrono;
+
+Physio::Physio(int argc, char* argv[])
+{
+	InitGL(argc, argv);
+
+	world = new World();
+	InitScene(MAX_OBJECTS / 2, MAX_OBJECTS / 2);
+
+    camera = new Camera(glm::vec3(10.0f, 10.0f, 50.0f), glm::vec3(0.0f, 180.0f, 0.0f));
+}
+
+Physio::~Physio()
+{
+    delete world;
+    delete camera;
+}
+
+void Physio::Update()
+{
+    static auto last = steady_clock::now();
+    auto old = last;
+    last = steady_clock::now();
+    const duration<float> frameTime = last - old;
+    float deltaTime = frameTime.count();
+
+    world->Update(deltaTime);
+
+    std::cout << 1.0f / deltaTime << "\n";
+
+    glm::vec3 cameraForwardVector = camera->GetForwardVector();
+    glm::vec3 cameraRightVector = camera->GetRightVector();
+    glm::vec3 cameraUpVector = camera->GetUpVector();
+
+    // update camera position based on input
+    if (InputManager::IsKeyDown('w'))
+        camera->OffsetPosition(cameraForwardVector);
+    if (InputManager::IsKeyDown('s'))
+        camera->OffsetPosition(-cameraForwardVector);
+    if (InputManager::IsKeyDown('a'))
+        camera->OffsetPosition(-cameraRightVector);
+    if (InputManager::IsKeyDown('d'))
+        camera->OffsetPosition(cameraRightVector);
+    if (InputManager::IsKeyDown('e'))
+        camera->OffsetPosition(cameraUpVector);
+    if (InputManager::IsKeyDown('q'))
+        camera->OffsetPosition(-cameraUpVector);
+
+    //glutPostRedisplay();
+}
+
+void Physio::Display()
+{
+    Update();
+
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glLoadIdentity();
+
+	//gluLookAt(10, 10, 50, 10, 0, 0, 0, 1, 0);
+    camera->Update();
+
+	//Draw the side wall
+    GLfloat diffuseMaterial[] = {0.2f, 0.2f, 0.2f, 1.0f};
+    glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
+
+    // Draw the left side wall
+    glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+    Vec3 leftSideWallV1(minX, 0.0f, maxZ);
+    Vec3 leftSideWallV2(minX, 50.0f, maxZ);
+    Vec3 leftSideWallV3(minX, 50.0f, minZ);
+    Vec3 leftSideWallV4(minX, 0.0f, minZ);
+    drawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
+
+    // Draw the right side wall
+    glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+    Vec3 rightSideWallV1(maxX, 0.0f, maxZ);
+    Vec3 rightSideWallV2(maxX, 50.0f, maxZ);
+    Vec3 rightSideWallV3(maxX, 50.0f, minZ);
+    Vec3 rightSideWallV4(maxX, 0.0f, minZ);
+    drawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
+
+
+    // Draw the back wall
+    glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+    Vec3 backWallV1(minX, 0.0f, minZ);
+    Vec3 backWallV2(minX, 50.0f, minZ);
+    Vec3 backWallV3(maxX, 50.0f, minZ);
+    Vec3 backWallV4(maxX, 0.0f, minZ);
+    drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
+
+    Vec3 minPos = world->grid->m_min;
+    Vec3 maxPos = minPos + world->grid->m_worldSize;
+    float cellSize = world->grid->m_cellSize;
+
+    /*glDisable(GL_LIGHTING);
+
+    for (int posZ = minPos.z; posZ <= maxPos.z; posZ += cellSize)
+    {
+        for (int posY = minPos.y; posY <= maxPos.y; posY += cellSize)
+        {
+            for (int posX = minPos.x; posX <= maxPos.x; posX += cellSize)
+            {
+                glPushMatrix();
+                glTranslatef(posX + cellSize * 0.5f, posY + cellSize * 0.5f, posZ + cellSize * 0.5f);
+
+                size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(Vec3(posX, posY, posZ)));
+                Vec3 color = world->grid->IndexToColor(cellIndex);
+                GLfloat diffuseMaterial[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+                glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
+
+                glColor3f(1.0f, 1.0f, 1.0f);
+
+                glScalef(cellSize, cellSize, cellSize);
+
+                glutWireCube(1.0);
+
+                glPopMatrix();
+            }
+        }
+    }
+
+    glEnable(GL_LIGHTING);*/
+
+    for (Entity object = 0; object < MAX_OBJECTS; object++) 
+    {
+        const Vec3& position = world->positions[object];
+        //const Vec3& color = world->colors[object];
+        const Vec3& size = world->sizes[object];
+        const GeometryType geometry = world->geometries[object];
+
+        size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
+        Vec3 color = world->grid->IndexToColor(cellIndex);
+
+        glPushMatrix();
+        glTranslatef(position.x, position.y, position.z);
+        GLfloat diffuseMaterial[] = { color.x, color.y, color.z, 1.0f };
+        glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
+        glScalef(size.x, size.y, size.z);
+        glRotatef(-90, 1, 0, 0);
+        
+        switch (geometry)
+        {
+        case GeometryType::BOX:
+            glutSolidCube(1.0);
+            break;
+        case GeometryType::SPHERE:
+            glutSolidSphere(0.5, 5, 5);
+            break;
+        default:
+            break;
+        }
+
+        glPopMatrix();
+    }
+
+	glFlush();
+	glutSwapBuffers();
+
+    glutPostRedisplay();
+}
+
+void Physio::KeyboardDown(unsigned char key, int x, int y)
+{
+    InputManager::OnKeyboardDown(key);
+}
+
+void Physio::KeyboardUp(unsigned char key, int x, int y)
+{
+    InputManager::OnKeyboardUp(key);
+}
+
+void Physio::KeyboardSpecialDown(int key, int x, int y)
+{
+    InputManager::OnKeyboardSpecialDown(key);
+}
+
+void Physio::KeyboardSpecialUp(int key, int x, int y)
+{
+    InputManager::OnKeyboardSpecialUp(key);
+}
+
+void Physio::Mouse(int button, int state, int x, int y)
+{
+    InputManager::OnMouseEvent(button, state);
+
+    // if right button is down then hide the cursor and save its position
+    if (button == GLUT_RIGHT_BUTTON && state == GLUT_DOWN)
+    {
+        ShowCursor(FALSE);
+        glutSetCursor(GLUT_CURSOR_NONE);
+        lockedMousePosition.x = x + glutGet(GLUT_WINDOW_X);
+        lockedMousePosition.y = y + glutGet(GLUT_WINDOW_Y);
+    }
+    // if the right button is up then show the cursor again
+    else if (button == GLUT_RIGHT_BUTTON && state == GLUT_UP)
+    {
+        ShowCursor(TRUE);
+        glutSetCursor(GLUT_CURSOR_LEFT_ARROW);
+    }
+}
+
+void Physio::Motion(int x, int y)
+{
+    // when the right mouse button is down, rotate the camera based on mouse movement
+    if (InputManager::IsMouseButtonDown(GLUT_RIGHT_BUTTON))
+    {
+        glm::ivec2 currentMousePosition = glm::vec2(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y));
+        glm::ivec2 mouseOffset = currentMousePosition - lockedMousePosition;
+
+        camera->OffsetRotation(glm::vec3(mouseOffset.y, -mouseOffset.x, 0.0f) * 0.01f);
+
+        // relock the cursor
+        SetCursorPos(lockedMousePosition.x, lockedMousePosition.y);
+    }
+}
+
+void Physio::InitGL(int argc, char* argv[])
+{
+	Callbacks::Init(this);
+	glutInit(&argc, argv);
+	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
+	glutInitWindowSize(1920, 1080);
+	glutCreateWindow("Simple Physics Simulation");
+
+	glutDisplayFunc(Callbacks::Display);
+	glutTimerFunc(REFRESH_RATE, Callbacks::Timer, REFRESH_RATE);
+	glutKeyboardFunc(Callbacks::KeyboardDown);
+	glutKeyboardUpFunc(Callbacks::KeyboardUp);
+	glutSpecialFunc(Callbacks::KeyboardSpecialDown);
+	glutSpecialUpFunc(Callbacks::KeyboardSpecialUp);
+	glutMouseFunc(Callbacks::Mouse);
+	glutMotionFunc(Callbacks::Motion);
+
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+
+	gluPerspective(45.0, 1920.0 / 1080.0, 0.1, 300.0);
+
+	glMatrixMode(GL_MODELVIEW);
+
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_LIGHTING);
+	glEnable(GL_LIGHT0);
+}
+
+void Physio::InitScene(int boxCount, int sphereCount)
+{
+	for (int i = 0; i < boxCount + sphereCount; i++)
+    {
+        Vec3 position = Vec3(
+            RAND_RANGE(-5.0f, 25.0f),
+            RAND_RANGE(5.0f, 15.0f),
+            RAND_RANGE(-5.0f, 25.0f)
+        );
+        Vec3 size = Vec3(1.0f);
+        Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
+        Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
+        GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;
+
+        world->CreateEntity(position, size, velocity, color, geometry);
+    }
+}
+
+void Physio::drawQuad(const Vec3& v1, const Vec3& v2, const Vec3& v3, const Vec3& v4)
+{
+    glBegin(GL_QUADS);
+    glVertex3f(v1.x, v1.y, v1.z);
+    glVertex3f(v2.x, v2.y, v2.z);
+    glVertex3f(v3.x, v3.y, v3.z);
+    glVertex3f(v4.x, v4.y, v4.z);
+    glEnd();
+}

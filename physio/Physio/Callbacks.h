@@ -1,8 +1,20 @@
-#ifndef CALLBACKS_H
-#define CALLBACKS_H
+#pragma once
+#ifndef _CALLBACKS_H
+#define _CALLBACKS_H
 
-/* Callback function declarations */
-void keyboard(unsigned char key, int x, int y);
-void display(void);
+class Physio;
 
-#endif
+namespace Callbacks
+{
+	void Init(Physio* _app);
+
+	void Display();
+	void Timer(int preferredRefresh);
+	void KeyboardDown(unsigned char key, int x, int y);
+	void KeyboardUp(unsigned char key, int x, int y);
+	void KeyboardSpecialDown(int key, int x, int y);
+	void KeyboardSpecialUp(int key, int x, int y);
+	void Mouse(int button, int state, int x, int y);
+	void Motion(int x, int y);
+}
+#endif //_CALLBACKS_H
