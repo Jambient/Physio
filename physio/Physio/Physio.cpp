@@ -4,6 +4,9 @@
 #include "World.h"
 #include "InputManager.h"
 #include "Camera.h"
+#include "imgui.h"
+#include "imgui_impl_glut.h"
+#include "imgui_impl_opengl2.h"
 
 #include <GL/glut.h>
 #include <GL/freeglut.h>
@@ -30,15 +33,9 @@ Physio::~Physio()
 
 void Physio::Update()
 {
-    static auto last = steady_clock::now();
-    auto old = last;
-    last = steady_clock::now();
-    const duration<float> frameTime = last - old;
-    float deltaTime = frameTime.count();
+    ImGuiIO& io = ImGui::GetIO();
 
-    world->Update(deltaTime);
-
-    std::cout << 1.0f / deltaTime << "\n";
+    world->Update(io.DeltaTime);
 
     glm::vec3 cameraForwardVector = camera->GetForwardVector();
     glm::vec3 cameraRightVector = camera->GetRightVector();
@@ -65,40 +62,51 @@ void Physio::Display()
 {
     Update();
 
+    ImGui_ImplOpenGL2_NewFrame();
+    ImGui_ImplGLUT_NewFrame();
+    ImGui::NewFrame();
+    ImGuiIO& io = ImGui::GetIO();
+
+    ImGui::Begin("Application Stats");
+    ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
+    ImGui::End();
+
+    ImGui::Render();
+
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	glLoadIdentity();
 
 	//gluLookAt(10, 10, 50, 10, 0, 0, 0, 1, 0);
     camera->Update();
 
-	//Draw the side wall
-    GLfloat diffuseMaterial[] = {0.2f, 0.2f, 0.2f, 1.0f};
-    glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
+	////Draw the side wall
+ //   GLfloat diffuseMaterial[] = {0.2f, 0.2f, 0.2f, 1.0f};
+ //   glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
 
-    // Draw the left side wall
-    glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
-    Vec3 leftSideWallV1(minX, 0.0f, maxZ);
-    Vec3 leftSideWallV2(minX, 50.0f, maxZ);
-    Vec3 leftSideWallV3(minX, 50.0f, minZ);
-    Vec3 leftSideWallV4(minX, 0.0f, minZ);
-    drawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
+ //   // Draw the left side wall
+ //   glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+ //   Vec3 leftSideWallV1(minX, 0.0f, maxZ);
+ //   Vec3 leftSideWallV2(minX, 50.0f, maxZ);
+ //   Vec3 leftSideWallV3(minX, 50.0f, minZ);
+ //   Vec3 leftSideWallV4(minX, 0.0f, minZ);
+ //   drawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
 
-    // Draw the right side wall
-    glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
-    Vec3 rightSideWallV1(maxX, 0.0f, maxZ);
-    Vec3 rightSideWallV2(maxX, 50.0f, maxZ);
-    Vec3 rightSideWallV3(maxX, 50.0f, minZ);
-    Vec3 rightSideWallV4(maxX, 0.0f, minZ);
-    drawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
+ //   // Draw the right side wall
+ //   glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+ //   Vec3 rightSideWallV1(maxX, 0.0f, maxZ);
+ //   Vec3 rightSideWallV2(maxX, 50.0f, maxZ);
+ //   Vec3 rightSideWallV3(maxX, 50.0f, minZ);
+ //   Vec3 rightSideWallV4(maxX, 0.0f, minZ);
+ //   drawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
 
 
-    // Draw the back wall
-    glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
-    Vec3 backWallV1(minX, 0.0f, minZ);
-    Vec3 backWallV2(minX, 50.0f, minZ);
-    Vec3 backWallV3(maxX, 50.0f, minZ);
-    Vec3 backWallV4(maxX, 0.0f, minZ);
-    drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
+ //   // Draw the back wall
+ //   glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+ //   Vec3 backWallV1(minX, 0.0f, minZ);
+ //   Vec3 backWallV2(minX, 50.0f, minZ);
+ //   Vec3 backWallV3(maxX, 50.0f, minZ);
+ //   Vec3 backWallV4(maxX, 0.0f, minZ);
+ //   drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
 
     Vec3 minPos = world->grid->m_min;
     Vec3 maxPos = minPos + world->grid->m_worldSize;
@@ -141,13 +149,14 @@ void Physio::Display()
         const GeometryType geometry = world->geometries[object];
 
         size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
+       //Vec3 color = Vec3(0.1, 0.1f, 1.0f);
         Vec3 color = world->grid->IndexToColor(cellIndex);
 
         glPushMatrix();
         glTranslatef(position.x, position.y, position.z);
         GLfloat diffuseMaterial[] = { color.x, color.y, color.z, 1.0f };
         glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
-        glScalef(size.x, size.y, size.z);
+        //glScalef(size.x, size.y, size.z);
         glRotatef(-90, 1, 0, 0);
         
         switch (geometry)
@@ -156,7 +165,7 @@ void Physio::Display()
             glutSolidCube(1.0);
             break;
         case GeometryType::SPHERE:
-            glutSolidSphere(0.5, 5, 5);
+            glutSolidSphere(size.x * 0.5f, 5, 5);
             break;
         default:
             break;
@@ -164,6 +173,8 @@ void Physio::Display()
 
         glPopMatrix();
     }
+
+    ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
 
 	glFlush();
 	glutSwapBuffers();
@@ -174,6 +185,30 @@ void Physio::Display()
 void Physio::KeyboardDown(unsigned char key, int x, int y)
 {
     InputManager::OnKeyboardDown(key);
+
+    if (key == ' ')
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].y += 10.0f;
+        }
+    }
+    
+    if (key == 'y')
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].z += 10.0f;
+        }
+    }
+
+    if (key == 'u')
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].x -= 10.0f;
+        }
+    }
 }
 
 void Physio::KeyboardUp(unsigned char key, int x, int y)
@@ -234,6 +269,16 @@ void Physio::InitGL(int argc, char* argv[])
 	glutInitWindowSize(1920, 1080);
 	glutCreateWindow("Simple Physics Simulation");
 
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO(); (void)io;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+    ImGui_ImplGLUT_Init();
+    ImGui_ImplOpenGL2_Init();
+
+    ImGui_ImplGLUT_InstallFuncs();
+
 	glutDisplayFunc(Callbacks::Display);
 	glutTimerFunc(REFRESH_RATE, Callbacks::Timer, REFRESH_RATE);
 	glutKeyboardFunc(Callbacks::KeyboardDown);
@@ -264,10 +309,12 @@ void Physio::InitScene(int boxCount, int sphereCount)
             RAND_RANGE(5.0f, 15.0f),
             RAND_RANGE(-5.0f, 25.0f)
         );
-        Vec3 size = Vec3(1.0f);
+        Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
+        //Vec3 size = Vec3(1.0f);
         Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
         Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
-        GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;
+        //GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;
+        GeometryType geometry = GeometryType::SPHERE;
 
         world->CreateEntity(position, size, velocity, color, geometry);
     }
