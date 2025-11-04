@@ -7,6 +7,7 @@
 #include "imgui.h"
 #include "imgui_impl_glut.h"
 #include "imgui_impl_opengl2.h"
+#include "Profiler.h"
 
 #include <GL/glut.h>
 #include <GL/freeglut.h>
@@ -14,6 +15,7 @@
 #include <iostream>
 
 using namespace std::chrono;
+GLuint sphereList = 0;
 
 Physio::Physio(int argc, char* argv[])
 {
@@ -33,9 +35,15 @@ Physio::~Physio()
 
 void Physio::Update()
 {
+    Profiler::Get()->Reset();
+
+    PROFILE_START("Physics");
+
     ImGuiIO& io = ImGui::GetIO();
 
     world->Update(io.DeltaTime);
+
+    PROFILE_END(); // Physics
 
     glm::vec3 cameraForwardVector = camera->GetForwardVector();
     glm::vec3 cameraRightVector = camera->GetRightVector();
@@ -58,9 +66,44 @@ void Physio::Update()
     //glutPostRedisplay();
 }
 
+void DrawProfileNode(ProfileNode* node) 
+{
+    if (!node) return;
+
+    bool hasChildren = !node->children.empty();
+
+    if (hasChildren)
+    {
+        if (ImGui::TreeNode((void*)node, "%s: %.2f ms", node->GetName().c_str(), node->GetTotalTime()))
+        {
+            for (auto& pair : node->children)
+            {
+                DrawProfileNode(pair.second.get());
+            }
+
+            ImGui::TreePop();
+        }
+    }
+    else
+    {
+        ImGui::TreeNodeEx((void*)node,
+            ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen,
+            "%s: %.2f ms",
+            node->GetName().c_str(), node->GetTotalTime());
+    }
+}
+
 void Physio::Display()
 {
+    PROFILE_START("Update");
     Update();
+    PROFILE_END(); // Update
+
+
+    PROFILE_START("Display");
+
+    static auto frameStart = std::chrono::high_resolution_clock::now();
+    auto frameStartNow = std::chrono::high_resolution_clock::now();
 
     ImGui_ImplOpenGL2_NewFrame();
     ImGui_ImplGLUT_NewFrame();
@@ -69,6 +112,16 @@ void Physio::Display()
 
     ImGui::Begin("Application Stats");
     ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
+    ImGui::End();
+
+    ImGui::Begin("Profiler Stats");
+
+    ProfileNode* root = Profiler::Get()->GetRoot();
+    if (root != nullptr)
+    {
+        DrawProfileNode(root);
+    }
+
     ImGui::End();
 
     ImGui::Render();
@@ -148,18 +201,20 @@ void Physio::Display()
         const Vec3& size = world->sizes[object];
         const GeometryType geometry = world->geometries[object];
 
-        size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
-       //Vec3 color = Vec3(0.1, 0.1f, 1.0f);
-        Vec3 color = world->grid->IndexToColor(cellIndex);
+        //size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
+        Vec3 color = Vec3(0.1, 0.1f, 1.0f);
+        //Vec3 color = world->grid->IndexToColor(cellIndex);
 
         glPushMatrix();
         glTranslatef(position.x, position.y, position.z);
         GLfloat diffuseMaterial[] = { color.x, color.y, color.z, 1.0f };
         glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
-        //glScalef(size.x, size.y, size.z);
+        glScalef(size.x, size.y, size.z);
         glRotatef(-90, 1, 0, 0);
         
-        switch (geometry)
+        glCallList(sphereList);
+
+        /*switch (geometry)
         {
         case GeometryType::BOX:
             glutSolidCube(1.0);
@@ -169,7 +224,7 @@ void Physio::Display()
             break;
         default:
             break;
-        }
+        }*/
 
         glPopMatrix();
     }
@@ -179,7 +234,13 @@ void Physio::Display()
 	glFlush();
 	glutSwapBuffers();
 
-    glutPostRedisplay();
+    PROFILE_END();
+
+    //glutPostRedisplay();
+
+    auto frameEnd = std::chrono::high_resolution_clock::now();
+    double frameMS = std::chrono::duration<double, std::milli>(frameEnd - frameStartNow).count();
+    std::cout << "Rendering: " << frameMS << " ms\n";
 }
 
 void Physio::KeyboardDown(unsigned char key, int x, int y)
@@ -274,13 +335,19 @@ void Physio::InitGL(int argc, char* argv[])
     ImGuiIO& io = ImGui::GetIO(); (void)io;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
+    sphereList = glGenLists(1);
+    glNewList(sphereList, GL_COMPILE);
+    glutSolidSphere(0.5, 5, 5);
+    glEndList();
+
     ImGui_ImplGLUT_Init();
     ImGui_ImplOpenGL2_Init();
 
     ImGui_ImplGLUT_InstallFuncs();
 
 	glutDisplayFunc(Callbacks::Display);
-	glutTimerFunc(REFRESH_RATE, Callbacks::Timer, REFRESH_RATE);
+    glutIdleFunc(Callbacks::Display);
+    //glutTimerFunc(REFRESH_RATE, Callbacks::Timer, REFRESH_RATE);
 	glutKeyboardFunc(Callbacks::KeyboardDown);
 	glutKeyboardUpFunc(Callbacks::KeyboardUp);
 	glutSpecialFunc(Callbacks::KeyboardSpecialDown);
@@ -298,6 +365,8 @@ void Physio::InitGL(int argc, char* argv[])
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_LIGHTING);
 	glEnable(GL_LIGHT0);
+    glEnable(GL_NORMALIZE);
+    //glEnable(GL_CULL_FACE);
 }
 
 void Physio::InitScene(int boxCount, int sphereCount)
@@ -309,8 +378,8 @@ void Physio::InitScene(int boxCount, int sphereCount)
             RAND_RANGE(5.0f, 15.0f),
             RAND_RANGE(-5.0f, 25.0f)
         );
-        Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
-        //Vec3 size = Vec3(1.0f);
+        //Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
+        Vec3 size = Vec3(0.8f);
         Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
         Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
         //GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;

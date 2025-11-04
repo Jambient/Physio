@@ -34,6 +34,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MemoryManager.cpp" />
     <ClCompile Include="Physio.cpp" />
+    <ClCompile Include="Profiler.cpp" />
     <ClCompile Include="Sphere.cpp" />
     <ClCompile Include="UniformGrid.cpp" />
     <ClCompile Include="World.cpp" />
@@ -56,6 +57,7 @@
     <ClInclude Include="IVec3.h" />
     <ClInclude Include="MemoryManager.h" />
     <ClInclude Include="Physio.h" />
+    <ClInclude Include="Profiler.h" />
     <ClInclude Include="Sphere.h" />
     <ClInclude Include="UniformGrid.h" />
     <ClInclude Include="Vec3.h" />
@@ -150,7 +152,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)\optick\include;$(SolutionDir)\freeglut\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)\optick\include;$(SolutionDir)\freeglut\include;$(ProjectDir)imgui;$(ProjectDir)imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>

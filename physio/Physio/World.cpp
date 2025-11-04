@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <unordered_set>
 #include <concurrent_vector.h>
+#include "Profiler.h"
 
 struct
 {
@@ -96,70 +97,151 @@ void World::ResolveCollision(Entity e1, Entity e2)
 
 void World::BuildGrid()
 {
+	//PROFILE_START("Process Chunks");
+
+	//entityPairs.clear();
+	//cellRanges.clear();
+
+	//auto processChunk = [&](size_t start, size_t end)
+	//	{
+	//		std::vector<EntityIndexPair> localPairs;
+
+	//		for (size_t i = start; i < end; i++)
+	//		{
+	//			Entity object = activeEntities[i];
+
+	//			Vec3 halfSize = sizes[object] * 0.5f;
+	//			Vec3 minCorner = positions[object] - halfSize;
+	//			Vec3 maxCorner = positions[object] + halfSize;
+	//			Vec3 corners[8] = {
+	//				{ minCorner.x, minCorner.y, minCorner.z },
+	//				{ maxCorner.x, minCorner.y, minCorner.z },
+	//				{ minCorner.x, maxCorner.y, minCorner.z },
+	//				{ maxCorner.x, maxCorner.y, minCorner.z },
+	//				{ minCorner.x, minCorner.y, maxCorner.z },
+	//				{ maxCorner.x, minCorner.y, maxCorner.z },
+	//				{ minCorner.x, maxCorner.y, maxCorner.z },
+	//				{ maxCorner.x, maxCorner.y, maxCorner.z },
+	//			};
+
+	//			std::unordered_set<size_t> uniqueCells;
+	//			uniqueCells.reserve(8);
+
+	//			for (const Vec3& corner : corners)
+	//			{
+	//				IVec3 cellPos = grid->WorldToCell(corner);
+	//				if (!grid->InBounds(cellPos))
+	//					continue;
+
+	//				size_t gridIndex = grid->CellToID(cellPos);
+	//				uniqueCells.insert(gridIndex);
+	//			}
+
+	//			for (size_t cellID : uniqueCells)
+	//			{
+	//				localPairs.push_back({ object, cellID });
+	//			}
+	//		}
+
+	//		std::lock_guard<std::mutex> lock(entityPairsMutex);
+	//		entityPairs.insert(entityPairs.end(), localPairs.begin(), localPairs.end());
+	//	};
+
+	//size_t numThreads = 2;//std::thread::hardware_concurrency();
+	//std::vector<std::thread> threads;
+	//size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
+
+	//for (size_t t = 0; t < numThreads; t++) {
+	//	size_t start = t * chunkSize;
+	//	size_t end = std::min(start + chunkSize, activeEntities.size());
+	//	if (start >= end) break;  // in case there are fewer entities than threads
+	//	threads.emplace_back(processChunk, start, end);
+	//}
+
+	//for (auto& thread : threads) {
+	//	thread.join();
+	//}
+
+	//PROFILE_END(); // Process Chunks
+
+	PROFILE_START("Process Chunks (Optimized)");
+
 	entityPairs.clear();
 	cellRanges.clear();
 
-	auto processChunk = [&](size_t start, size_t end)
-		{
-			std::vector<EntityIndexPair> localPairs;
+	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
+	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
 
-			for (size_t i = start; i < end; i++)
+	const size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
+
+	auto processChunk = [&](size_t start, size_t end, size_t threadIndex)
+		{
+			auto& localPairs = threadPairs[threadIndex];
+			localPairs.reserve((end - start) * 8); // pre-reserve a rough upper bound
+
+			const float cellSize = 4.0f; // assume you have this
+			const float invCell = 1.0f / cellSize;
+
+			for (size_t i = start; i < end; ++i)
 			{
 				Entity object = activeEntities[i];
+				const Vec3& pos = positions[object];
+				const float radius = sizes[object].x * 0.5f;
 
-				Vec3 halfSize = sizes[object] * 0.5f;
-				Vec3 minCorner = positions[object] - halfSize;
-				Vec3 maxCorner = positions[object] + halfSize;
-				Vec3 corners[8] = {
-					{ minCorner.x, minCorner.y, minCorner.z },
-					{ maxCorner.x, minCorner.y, minCorner.z },
-					{ minCorner.x, maxCorner.y, minCorner.z },
-					{ maxCorner.x, maxCorner.y, minCorner.z },
-					{ minCorner.x, minCorner.y, maxCorner.z },
-					{ maxCorner.x, minCorner.y, maxCorner.z },
-					{ minCorner.x, maxCorner.y, maxCorner.z },
-					{ maxCorner.x, maxCorner.y, maxCorner.z },
-				};
+				// Determine min/max cells spanned by this sphere
+				const IVec3 minCell = grid->WorldToCell(pos - Vec3(radius));
+				const IVec3 maxCell = grid->WorldToCell(pos + Vec3(radius));
 
-				std::unordered_set<size_t> uniqueCells;
-				uniqueCells.reserve(8);
-
-				for (const Vec3& corner : corners)
+				// For small spheres, most will only span 1–4 cells.
+				for (int x = minCell.x; x <= maxCell.x; ++x)
 				{
-					IVec3 cellPos = grid->WorldToCell(corner);
-					if (!grid->InBounds(cellPos))
-						continue;
+					for (int y = minCell.y; y <= maxCell.y; ++y)
+					{
+						for (int z = minCell.z; z <= maxCell.z; ++z)
+						{
+							IVec3 cellPos(x, y, z);
+							if (!grid->InBounds(cellPos))
+								continue;
 
-					size_t gridIndex = grid->CellToID(cellPos);
-					uniqueCells.insert(gridIndex);
-				}
-
-				for (size_t cellID : uniqueCells)
-				{
-					localPairs.push_back({ object, cellID });
+							size_t cellID = grid->CellToID(cellPos);
+							localPairs.push_back({ object, cellID });
+						}
+					}
 				}
 			}
-
-			std::lock_guard<std::mutex> lock(entityPairsMutex);
-			entityPairs.insert(entityPairs.end(), localPairs.begin(), localPairs.end());
 		};
 
-	size_t numThreads = 2;//std::thread::hardware_concurrency();
+	// Launch threads
 	std::vector<std::thread> threads;
-	size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
+	threads.reserve(numThreads);
 
-	for (size_t t = 0; t < numThreads; t++) {
+	for (size_t t = 0; t < numThreads; ++t)
+	{
 		size_t start = t * chunkSize;
 		size_t end = std::min(start + chunkSize, activeEntities.size());
-		if (start >= end) break;  // in case there are fewer entities than threads
-		threads.emplace_back(processChunk, start, end);
+		if (start >= end) break;
+		threads.emplace_back(processChunk, start, end, t);
 	}
 
-	for (auto& thread : threads) {
-		thread.join();
-	}
+	for (auto& th : threads)
+		th.join();
+
+	// Merge all thread-local results (no locking)
+	size_t totalPairs = 0;
+	for (auto& vec : threadPairs)
+		totalPairs += vec.size();
+	entityPairs.reserve(totalPairs);
+
+	for (auto& vec : threadPairs)
+		entityPairs.insert(entityPairs.end(),
+			std::make_move_iterator(vec.begin()),
+			std::make_move_iterator(vec.end()));
+
+	PROFILE_END(); // Process Chunks (Optimized)
 
 	if (entityPairs.empty()) return;
+
+	PROFILE_START("Sort Pairs");
 
 	std::sort(entityPairs.begin(), entityPairs.end(), entityPairLess);
 
@@ -184,29 +266,15 @@ void World::BuildGrid()
 		}
 	}
 
-	/*for (Entity object = 0; object < MAX_OBJECTS; object++) 
-	{
-		Vec3 cellPos = grid->WorldToCell(positions[object]);
-		if (!grid->InBounds(cellPos)) continue;
-
-		size_t gridIndex = grid->CellToID(cellPos);
-
-		grid->bins[gridIndex].push_back(object);
-	}
-
-	for (size_t index = 0; index < grid->bins.size(); index++)
-	{
-		if (!grid->bins[index].empty())
-		{
-			grid->activeCells.push_back(index);
-		}
-	}*/
+	PROFILE_END(); // Sort Pairs
 }
 
 void World::Update(float deltaTime)
 {
 	const float floorY = 0.0f;
 	const float dampening = 0.7f;
+
+	PROFILE_START("Integrate Entities");
 
 	for (Entity object : activeEntities)
 	{
@@ -247,79 +315,156 @@ void World::Update(float deltaTime)
 		}
 	}
 
+	PROFILE_END(); // Intergrate Entities
+
+	PROFILE_START("Build Grid");
 	BuildGrid();
+	PROFILE_END(); // Build Grid
 
 	/*std::unordered_set<std::pair<Entity, Entity>, PairHash> processedPairs;
 	processedPairs.reserve(activeEntities.size() * 2);*/
 
-	size_t numThreads = 1;//std::thread::hardware_concurrency();
+	//PROFILE_START("Build Collisions");
+
+	//size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
+	//std::vector<std::vector<std::pair<Entity, Entity>>> threadCollisions(numThreads);
+	//std::vector<std::thread> threads;
+
+	//auto processRangeChunk = [&](size_t start, size_t end, size_t threadIndex)
+	//	{
+	//		auto& local = threadCollisions[threadIndex];
+
+	//		for (size_t i = start; i < end; i++)
+	//		{
+	//			const CellRange& range = cellRanges[i];
+
+	//			for (size_t i = range.startIndex; i < range.startIndex + range.count; ++i)
+	//			{
+	//				for (size_t j = i + 1; j < range.startIndex + range.count; ++j)
+	//				{
+	//					Entity e1 = entityPairs[i].first;
+	//					Entity e2 = entityPairs[j].first;
+
+	//					if (e1 == e2) continue;
+
+	//					//// Order-independent pair
+	//					//Entity a = std::min(e1, e2);
+	//					//Entity b = std::max(e1, e2);
+	//					//auto pairKey = std::make_pair(a, b);
+
+	//					//// Skip if we've already processed this pair
+	//					//if (processedPairs.find(pairKey) != processedPairs.end())
+	//					//	continue;
+
+	//					//processedPairs.insert(pairKey);
+
+	//					if (CheckCollision(e1, e2))
+	//						local.emplace_back(e1, e2);
+	//				}
+	//			}
+	//		}
+	//	};
+
+	//size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
+
+	//for (size_t t = 0; t < numThreads; ++t) 
+	//{
+	//	size_t start = t * chunkSize;
+	//	size_t end = std::min(start + chunkSize, cellRanges.size());
+	//	if (start >= end) break;
+
+	//	threads.emplace_back(processRangeChunk, start, end, t);
+	//}
+
+	//for (auto& thread : threads)
+	//	thread.join();
+
+	//std::vector<std::pair<Entity, Entity>> collisions;
+
+	//size_t total = 0;
+	//for (auto& v : threadCollisions)
+	//{
+	//	total += v.size();
+	//}
+	//collisions.reserve(total);
+
+	//for (auto& v : threadCollisions)
+	//{
+	//	collisions.insert(collisions.end(), std::make_move_iterator(v.begin()), std::make_move_iterator(v.end()));
+	//}
+
+	//PROFILE_END(); // Build Collisions
+
+	PROFILE_START("Build Collisions (Fast)");
+
+	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
 	std::vector<std::vector<std::pair<Entity, Entity>>> threadCollisions(numThreads);
 	std::vector<std::thread> threads;
+
+	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
+
+	auto CheckCollisionSq = [&](Entity e1, Entity e2) noexcept {
+		Vec3 d = positions[e1] - positions[e2];
+		float r = 0.5f * (sizes[e1].x + sizes[e2].x);
+		return Vec3::Dot(d, d) < r * r;
+		};
 
 	auto processRangeChunk = [&](size_t start, size_t end, size_t threadIndex)
 		{
 			auto& local = threadCollisions[threadIndex];
+			// Rough pre-reserve assuming small cell occupancy
+			local.reserve((end - start) * 8);
 
-			for (size_t i = start; i < end; i++)
+			for (size_t c = start; c < end; ++c)
 			{
-				const CellRange& range = cellRanges[i];
+				const CellRange& range = cellRanges[c];
+				const size_t begin = range.startIndex;
+				const size_t rangeEnd = begin + range.count;
 
-				for (size_t i = range.startIndex; i < range.startIndex + range.count; ++i)
+				if (range.count <= 1)
+					continue; // No possible collisions
+
+				for (size_t i = begin; i < rangeEnd - 1; ++i)
 				{
-					for (size_t j = i + 1; j < range.startIndex + range.count; ++j)
+					const Entity e1 = entityPairs[i].first;
+					for (size_t j = i + 1; j < rangeEnd; ++j)
 					{
-						Entity e1 = entityPairs[i].first;
-						Entity e2 = entityPairs[j].first;
-
-						if (e1 == e2) continue;
-
-						//// Order-independent pair
-						//Entity a = std::min(e1, e2);
-						//Entity b = std::max(e1, e2);
-						//auto pairKey = std::make_pair(a, b);
-
-						//// Skip if we've already processed this pair
-						//if (processedPairs.find(pairKey) != processedPairs.end())
-						//	continue;
-
-						//processedPairs.insert(pairKey);
-
-						if (CheckCollision(e1, e2))
+						const Entity e2 = entityPairs[j].first;
+						if (CheckCollisionSq(e1, e2))
 							local.emplace_back(e1, e2);
 					}
 				}
 			}
 		};
 
-	size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
-
-	for (size_t t = 0; t < numThreads; ++t) 
+	// Launch threads
+	threads.reserve(numThreads);
+	for (size_t t = 0; t < numThreads; ++t)
 	{
-		size_t start = t * chunkSize;
-		size_t end = std::min(start + chunkSize, cellRanges.size());
+		const size_t start = t * chunkSize;
+		const size_t end = std::min(start + chunkSize, cellRanges.size());
 		if (start >= end) break;
-
 		threads.emplace_back(processRangeChunk, start, end, t);
 	}
 
-	for (auto& thread : threads)
-		thread.join();
+	for (auto& th : threads)
+		th.join();
 
-	std::vector<std::pair<Entity, Entity>> collisions;
-
+	// Merge
 	size_t total = 0;
-	for (auto& v : threadCollisions)
-	{
-		total += v.size();
-	}
+	for (auto& v : threadCollisions) total += v.size();
+	std::vector<std::pair<Entity, Entity>> collisions;
 	collisions.reserve(total);
-
 	for (auto& v : threadCollisions)
-	{
-		collisions.insert(collisions.end(), std::make_move_iterator(v.begin()), std::make_move_iterator(v.end()));
-	}
+		collisions.insert(collisions.end(),
+			std::make_move_iterator(v.begin()),
+			std::make_move_iterator(v.end()));
 
-	for (int i = 0; i < 10; i++)
+	PROFILE_END(); // Build Collisions (Fast)
+
+	PROFILE_START("Iterate Velocities");
+
+	for (int i = 0; i < 3; i++)
 	{
 		for (auto& collision : collisions)
 		{
@@ -347,7 +492,11 @@ void World::Update(float deltaTime)
 		}
 	}
 
-	for (int i = 0; i < 5; i++)
+	PROFILE_END(); // Iterate Velocities
+
+	PROFILE_START("Iterate Positions");
+
+	for (int i = 0; i < 2; i++)
 	{
 		for (auto& collision : collisions)
 		{
@@ -365,6 +514,8 @@ void World::Update(float deltaTime)
 			positions[e2] -= correction * 0.5f;
 		}
 	}
+
+	PROFILE_END(); // Iterate Positions
 
 	/*for (auto& collision : collisions)
 	{
