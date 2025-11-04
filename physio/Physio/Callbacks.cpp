@@ -25,13 +25,12 @@ namespace Callbacks
 		}
 	}
 
-	void Timer(int preferredRefresh)
+	void Idle()
 	{
-		/*int updateTime = glutGet(GLUT_ELAPSED_TIME);
-		app->Update();
-		updateTime = glutGet(GLUT_ELAPSED_TIME) - updateTime;
-		std::cout << updateTime << "\n";
-		glutTimerFunc(preferredRefresh - updateTime, Callbacks::Timer, preferredRefresh);*/
+		if (app != nullptr)
+		{
+			app->Idle();
+		}
 	}
 
 	void KeyboardDown(unsigned char key, int x, int y)

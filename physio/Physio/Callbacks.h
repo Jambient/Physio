@@ -9,7 +9,7 @@ namespace Callbacks
 	void Init(Physio* _app);
 
 	void Display();
-	void Timer(int preferredRefresh);
+	void Idle();
 	void KeyboardDown(unsigned char key, int x, int y);
 	void KeyboardUp(unsigned char key, int x, int y);
 	void KeyboardSpecialDown(int key, int x, int y);

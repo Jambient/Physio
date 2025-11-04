@@ -98,11 +98,6 @@ void DrawProfileNode(ProfileNode* node)
 
 void Physio::Display()
 {
-    PROFILE_START("Update");
-    Update();
-    PROFILE_END(); // Update
-
-
     PROFILE_START("Display");
 
     static auto frameStart = std::chrono::high_resolution_clock::now();
@@ -242,13 +237,20 @@ void Physio::Display()
 	glFlush();
 	glutSwapBuffers();
 
-    PROFILE_END();
-
-    //glutPostRedisplay();
+    PROFILE_END(); // Display
 
     auto frameEnd = std::chrono::high_resolution_clock::now();
     double frameMS = std::chrono::duration<double, std::milli>(frameEnd - frameStartNow).count();
     std::cout << "Rendering: " << frameMS << " ms\n";
+}
+
+void Physio::Idle()
+{
+    PROFILE_START("Update");
+    Update();
+    PROFILE_END(); // Update
+
+    glutPostRedisplay();
 }
 
 void Physio::KeyboardDown(unsigned char key, int x, int y)
@@ -354,8 +356,7 @@ void Physio::InitGL(int argc, char* argv[])
     ImGui_ImplGLUT_InstallFuncs();
 
 	glutDisplayFunc(Callbacks::Display);
-    glutIdleFunc(Callbacks::Display);
-    //glutTimerFunc(REFRESH_RATE, Callbacks::Timer, REFRESH_RATE);
+    glutIdleFunc(Callbacks::Idle);
 	glutKeyboardFunc(Callbacks::KeyboardDown);
 	glutKeyboardUpFunc(Callbacks::KeyboardUp);
 	glutSpecialFunc(Callbacks::KeyboardSpecialDown);
@@ -374,7 +375,7 @@ void Physio::InitGL(int argc, char* argv[])
 	glEnable(GL_LIGHTING);
 	glEnable(GL_LIGHT0);
     glEnable(GL_NORMALIZE);
-    //glEnable(GL_CULL_FACE);
+    glEnable(GL_CULL_FACE);
 }
 
 void Physio::InitScene(int boxCount, int sphereCount)

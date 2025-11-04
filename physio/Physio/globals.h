@@ -8,7 +8,6 @@
 #define maxZ 30.0f
 
 #define MAX_OBJECTS 40000
-#define REFRESH_RATE 16
 
 #define RAND_RANGE(min, max) (min + static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * (max - min))
 
