@@ -3,6 +3,7 @@
 #include <memory>
 #include <chrono>
 #include <map>
+#include <vector>
 
 using namespace std::chrono;
 
@@ -39,6 +40,8 @@ public:
 
 	void Start(const std::string& name);
 	void End();
+	void SaveState();
+	void WriteState();
 	void Reset();
 
 	ProfileNode* GetRoot() const { return m_root.get(); }
@@ -51,6 +54,8 @@ private:
 private:
 	std::unique_ptr<ProfileNode> m_root;
 	ProfileNode* m_current = nullptr;
+	std::vector<std::vector<double>> m_states;
+	std::vector<std::string> m_headers;
 };
 
 #define PROFILE_START(name) Profiler::Get()->Start(name)

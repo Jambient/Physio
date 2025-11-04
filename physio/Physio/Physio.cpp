@@ -29,12 +29,15 @@ Physio::Physio(int argc, char* argv[])
 
 Physio::~Physio()
 {
+    //Profiler::Get()->WriteState();
+
     delete world;
     delete camera;
 }
 
 void Physio::Update()
 {
+    Profiler::Get()->SaveState();
     Profiler::Get()->Reset();
 
     PROFILE_START("Physics");
@@ -202,7 +205,12 @@ void Physio::Display()
         const GeometryType geometry = world->geometries[object];
 
         //size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
-        Vec3 color = Vec3(0.1, 0.1f, 1.0f);
+        //Vec3 color = Vec3(0.1, 0.1f, 1.0f);
+        const Vec3& velocity = world->velocities[object];
+
+        float t = velocity.magnitude() / 40.0f;
+        Vec3 color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
+
         //Vec3 color = world->grid->IndexToColor(cellIndex);
 
         glPushMatrix();

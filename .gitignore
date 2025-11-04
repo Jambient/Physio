@@ -10,3 +10,4 @@
 *.iobj
 *.ipdb
 packages/
+*.csv

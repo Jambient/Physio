@@ -1,4 +1,6 @@
 #include "Profiler.h"
+#include <queue>
+#include <fstream>
 
 Profiler* Profiler::m_instance = nullptr;
 
@@ -39,6 +41,55 @@ void Profiler::End()
 			m_current = m_current->GetParent();
 		}
 	}
+}
+
+void Profiler::SaveState()
+{
+	if (m_root == nullptr) return;
+
+	// dfs through the tree and write states to m_states vector
+	std::queue<ProfileNode*> queue;
+	std::vector<double> state;
+
+	queue.push(m_root.get());
+
+	while (!queue.empty())
+	{
+		ProfileNode* current = queue.front();
+		queue.pop();
+
+		for (auto& pair : current->children)
+		{
+			queue.push(pair.second.get());
+		}
+
+		state.push_back(current->GetTotalTime());
+	}
+
+	m_states.push_back(state);
+}
+
+void Profiler::WriteState()
+{
+	std::ofstream StateFile("state.csv");
+
+	for (auto& state : m_states)
+	{
+		std::string line;
+
+		for (int i = 0; i < state.size(); i++)
+		{
+			line += std::to_string(state[i]);
+			if (i != state.size() - 1)
+			{
+				line += ",";
+			}
+		}
+
+		StateFile << line << std::endl;
+	}
+
+	StateFile.close();
 }
 
 void Profiler::Reset()
