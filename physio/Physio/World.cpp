@@ -25,17 +25,13 @@ struct PairHash {
 
 World::World()
 {
-	for (Entity index = 0; index < MAX_OBJECTS; index++)
-	{
-		availableIndexes.push(index);
-	}
-	activeEntities.reserve(MAX_OBJECTS);
+	colliders.reserve(MAX_OBJECTS);
 
 	Vec3 minPos = Vec3(minX, 0.0f, minZ);
 	Vec3 maxPos = Vec3(maxX, 50.0f, maxZ);
 	grid = new UniformGrid(minPos, maxPos, 4.0f);
 
-	entityPairs.reserve(activeEntities.size());
+	entityPairs.reserve(MAX_OBJECTS);
 	cellRanges.reserve(entityPairs.size() / 2);
 }
 
@@ -44,39 +40,18 @@ World::~World()
 	delete grid;
 }
 
-Entity World::CreateEntity(const Vec3& position, const Vec3& size, const Vec3& velocity, const Vec3& color, GeometryType geometry)
+bool World::CheckCollision(const CollisionObject& a, const CollisionObject& b)
 {
-	if (availableIndexes.empty())
-	{
-		throw std::runtime_error("Unable to create any more entities");
-	}
-
-	Entity entity = availableIndexes.front();
-	availableIndexes.pop();
-
-	positions[entity] = position;
-	sizes[entity] = size;
-	velocities[entity] = velocity;
-	colors[entity] = color;
-	geometries[entity] = geometry;
-
-	activeEntities.push_back(entity);
-
-	return entity;
-}
-
-bool World::CheckCollision(Entity e1, Entity e2)
-{
-	return (positions[e1] - positions[e2]).magnitude() < sizes[e1].x * 0.5f + sizes[e2].x * 0.5f;
+	return (a.position - b.position).magnitude() < a.size.x * 0.5f + b.size.x * 0.5f;
 	/*return (std::abs(positions[e1].x - positions[e2].x) * 2 < (sizes[e1].x + sizes[e2].x)) &&
 		(std::abs(positions[e1].y - positions[e2].y) * 2 < (sizes[e1].y + sizes[e2].y)) &&
 		(std::abs(positions[e1].z - positions[e2].z) * 2 < (sizes[e1].z + sizes[e2].z));*/
 }
 
-void World::ResolveCollision(Entity e1, Entity e2)
+void World::ResolveCollision(CollisionObject& a, CollisionObject& b)
 {
-	Vec3 normal = (positions[e1] - positions[e2]).normalized();
-	Vec3 relativeVelocity = velocities[e1] - velocities[e2];
+	Vec3 normal = (a.position - b.position).normalized();
+	Vec3 relativeVelocity = a.velocity - b.velocity;
 
 	// Compute the relative velocity along the normal
 	float impulse = Vec3::Dot(relativeVelocity, normal);
@@ -91,8 +66,8 @@ void World::ResolveCollision(Entity e1, Entity e2)
 	float dampening = 0.9f; // Dampening factor (0.9 = 10% energy reduction)
 	float j = -(1.0f + e) * impulse * dampening;
 
-	velocities[e1] += normal * j;
-	velocities[e2] -= normal * j;
+	a.velocity += normal * j;
+	b.velocity -= normal * j;
 }
 
 void World::BuildGrid()
@@ -172,7 +147,7 @@ void World::BuildGrid()
 	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
 	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
 
-	const size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
+	const size_t chunkSize = (colliders.size() + numThreads - 1) / numThreads;
 
 	auto processChunk = [&](size_t start, size_t end, size_t threadIndex)
 		{
@@ -184,13 +159,12 @@ void World::BuildGrid()
 
 			for (size_t i = start; i < end; ++i)
 			{
-				Entity object = activeEntities[i];
-				const Vec3& pos = positions[object];
-				const float radius = sizes[object].x * 0.5f;
+				const CollisionObject& object = colliders[i];
+				const float radius = object.size.x * 0.5f;
 
 				// Determine min/max cells spanned by this sphere
-				const IVec3 minCell = grid->WorldToCell(pos - Vec3(radius));
-				const IVec3 maxCell = grid->WorldToCell(pos + Vec3(radius));
+				const IVec3 minCell = grid->WorldToCell(object.position - Vec3(radius));
+				const IVec3 maxCell = grid->WorldToCell(object.position + Vec3(radius));
 
 				// For small spheres, most will only span 1–4 cells.
 				for (int x = minCell.x; x <= maxCell.x; ++x)
@@ -204,7 +178,7 @@ void World::BuildGrid()
 								continue;
 
 							size_t cellID = grid->CellToID(cellPos);
-							localPairs.push_back({ object, cellID });
+							localPairs.push_back({ i, cellID });
 						}
 					}
 				}
@@ -218,7 +192,7 @@ void World::BuildGrid()
 	for (size_t t = 0; t < numThreads; ++t)
 	{
 		size_t start = t * chunkSize;
-		size_t end = std::min(start + chunkSize, activeEntities.size());
+		size_t end = std::min(start + chunkSize, colliders.size());
 		if (start >= end) break;
 		threads.emplace_back(processChunk, start, end, t);
 	}
@@ -276,42 +250,42 @@ void World::Update(float deltaTime)
 
 	PROFILE_START("Integrate Entities");
 
-	for (Entity object : activeEntities)
+	for (CollisionObject& object : colliders)
 	{
-		velocities[object].y += gravity * deltaTime;
-		positions[object] += velocities[object] * deltaTime;
+		object.velocity.y += gravity * deltaTime;
+		object.position += object.velocity * deltaTime;
 
-		if (positions[object].y - sizes[object].y / 2.0f < floorY)
+		if (object.position.y - object.size.y / 2.0f < floorY)
 		{
-			positions[object].y = floorY + sizes[object].y / 2.0f;
-			velocities[object].y = -velocities[object].y * dampening;
+			object.position.y = floorY + object.size.y / 2.0f;
+			object.velocity.y = -object.velocity.y * dampening;
 		}
 
-		Vec3 halfSize = sizes[object] * 0.5f;
+		Vec3 halfSize = object.size * 0.5f;
 		float minXBound = minX + halfSize.x;
 		float maxXBound = maxX - halfSize.x;
-		if (positions[object].x < minXBound)
+		if (object.position.x < minXBound)
 		{
-			positions[object].x = minXBound;
-			velocities[object].x = -velocities[object].x * dampening;
+			object.position.x = minXBound;
+			object.velocity.x = -object.velocity.x * dampening;
 		}
-		else if (positions[object].x > maxXBound)
+		else if (object.position.x > maxXBound)
 		{
-			positions[object].x = maxXBound;
-			velocities[object].x = -velocities[object].x * dampening;
+			object.position.x = maxXBound;
+			object.velocity.x = -object.velocity.x * dampening;
 		}
 
 		float minZBound = minZ + halfSize.z;
 		float maxZBound = maxZ - halfSize.z;
-		if (positions[object].z < minZBound)
+		if (object.position.z < minZBound)
 		{
-			positions[object].z = minZBound;
-			velocities[object].z = -velocities[object].z * dampening;
+			object.position.z = minZBound;
+			object.velocity.z = -object.velocity.z * dampening;
 		}
-		else if (positions[object].z > maxZBound)
+		else if (object.position.z > maxZBound)
 		{
-			positions[object].z = maxZBound;
-			velocities[object].z = -velocities[object].z * dampening;
+			object.position.z = maxZBound;
+			object.velocity.z = -object.velocity.z * dampening;
 		}
 	}
 
@@ -398,14 +372,14 @@ void World::Update(float deltaTime)
 	PROFILE_START("Build Collisions (Fast)");
 
 	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
-	std::vector<std::vector<std::pair<Entity, Entity>>> threadCollisions(numThreads);
+	std::vector<std::vector<std::pair<size_t, size_t>>> threadCollisions(numThreads);
 	std::vector<std::thread> threads;
 
 	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
 
-	auto CheckCollisionSq = [&](Entity e1, Entity e2) noexcept {
-		Vec3 d = positions[e1] - positions[e2];
-		float r = 0.5f * (sizes[e1].x + sizes[e2].x);
+	auto CheckCollisionSq = [&](const CollisionObject& a, const CollisionObject& b) noexcept {
+		Vec3 d = a.position - b.position;
+		float r = 0.5f * (a.size.x + b.size.x);
 		return Vec3::Dot(d, d) < r * r;
 		};
 
@@ -426,12 +400,14 @@ void World::Update(float deltaTime)
 
 				for (size_t i = begin; i < rangeEnd - 1; ++i)
 				{
-					const Entity e1 = entityPairs[i].first;
+					const CollisionObject& objectA = colliders[entityPairs[i].first];
 					for (size_t j = i + 1; j < rangeEnd; ++j)
 					{
-						const Entity e2 = entityPairs[j].first;
-						if (CheckCollisionSq(e1, e2))
-							local.emplace_back(e1, e2);
+						const CollisionObject& objectB = colliders[entityPairs[j].first];
+						if (CheckCollisionSq(objectA, objectB))
+						{
+							local.emplace_back(entityPairs[i].first, entityPairs[j].first);
+						}
 					}
 				}
 			}
@@ -468,11 +444,11 @@ void World::Update(float deltaTime)
 	{
 		for (auto& collision : collisions)
 		{
-			Entity e1 = collision.first;
-			Entity e2 = collision.second;
+			CollisionObject& a = colliders[collision.first];
+			CollisionObject& b = colliders[collision.second];
 
-			Vec3 normal = (positions[e1] - positions[e2]).normalized();
-			Vec3 relativeVelocity = velocities[e1] - velocities[e2];
+			Vec3 normal = (a.position - b.position).normalized();
+			Vec3 relativeVelocity = a.velocity - b.velocity;
 
 			// Compute the relative velocity along the normal
 			float impulse = Vec3::Dot(relativeVelocity, normal);
@@ -487,8 +463,8 @@ void World::Update(float deltaTime)
 			float dampening = 0.9f; // Dampening factor (0.9 = 10% energy reduction)
 			float j = -(1.0f + e) * impulse * dampening;
 
-			velocities[e1] += normal * j;
-			velocities[e2] -= normal * j;
+			a.velocity += normal * j;
+			b.velocity -= normal * j;
 		}
 	}
 
@@ -500,18 +476,18 @@ void World::Update(float deltaTime)
 	{
 		for (auto& collision : collisions)
 		{
-			Entity e1 = collision.first;
-			Entity e2 = collision.second;
+			CollisionObject& a = colliders[collision.first];
+			CollisionObject& b = colliders[collision.second];
 
-			Vec3 distance = positions[e1] - positions[e2];
+			Vec3 distance = a.position - b.position;
 			Vec3 normal = distance.normalized();
-			float penetration = (sizes[e1].x * 0.5f + sizes[e2].x * 0.5f) - distance.magnitude();
+			float penetration = (a.size.x * 0.5f + b.size.x * 0.5f) - distance.magnitude();
 
 			float newPenetration = (penetration - 0.01f) > 0.0f ? (penetration - 0.01f) : 0.0f;
 			Vec3 correction = normal * (newPenetration * 0.2f / 2.0f);
 
-			positions[e1] += correction * 0.5f;
-			positions[e2] -= correction * 0.5f;
+			a.position += correction * 0.5f;
+			b.position -= correction * 0.5f;
 		}
 	}
 

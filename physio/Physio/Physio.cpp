@@ -192,27 +192,18 @@ void Physio::Display()
 
     glEnable(GL_LIGHTING);*/
 
-    for (Entity object = 0; object < MAX_OBJECTS; object++) 
+    for (const CollisionObject& object : world->colliders)
     {
-        const Vec3& position = world->positions[object];
-        //const Vec3& color = world->colors[object];
-        const Vec3& size = world->sizes[object];
-        const GeometryType geometry = world->geometries[object];
-
-        //size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
-        //Vec3 color = Vec3(0.1, 0.1f, 1.0f);
-        const Vec3& velocity = world->velocities[object];
-
-        float t = velocity.magnitude() / 40.0f;
+        float t = object.velocity.magnitude() / 40.0f;
         Vec3 color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
 
         //Vec3 color = world->grid->IndexToColor(cellIndex);
 
         glPushMatrix();
-        glTranslatef(position.x, position.y, position.z);
+        glTranslatef(object.position.x, object.position.y, object.position.z);
         GLfloat diffuseMaterial[] = { color.x, color.y, color.z, 1.0f };
         glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
-        glScalef(size.x, size.y, size.z);
+        glScalef(object.size.x, object.size.y, object.size.z);
         glRotatef(-90, 1, 0, 0);
         
         glCallList(sphereList);
@@ -241,7 +232,7 @@ void Physio::Display()
 
     auto frameEnd = std::chrono::high_resolution_clock::now();
     double frameMS = std::chrono::duration<double, std::milli>(frameEnd - frameStartNow).count();
-    std::cout << "Rendering: " << frameMS << " ms\n";
+    //std::cout << "Rendering: " << frameMS << " ms\n";
 }
 
 void Physio::Idle()
@@ -259,25 +250,25 @@ void Physio::KeyboardDown(unsigned char key, int x, int y)
 
     if (key == ' ')
     {
-        for (Entity entity : world->activeEntities)
+        for (CollisionObject& object : world->colliders)
         {
-            world->velocities[entity].y += 10.0f;
+            object.velocity.y += 10.0f;
         }
     }
     
     if (key == 'y')
     {
-        for (Entity entity : world->activeEntities)
+        for (CollisionObject& object : world->colliders)
         {
-            world->velocities[entity].z += 10.0f;
+            object.velocity.z += 10.0f;
         }
     }
 
     if (key == 'u')
     {
-        for (Entity entity : world->activeEntities)
+        for (CollisionObject& object : world->colliders)
         {
-            world->velocities[entity].x -= 10.0f;
+            object.velocity.x += 10.0f;
         }
     }
 }
@@ -382,19 +373,21 @@ void Physio::InitScene(int boxCount, int sphereCount)
 {
 	for (int i = 0; i < boxCount + sphereCount; i++)
     {
-        Vec3 position = Vec3(
+        CollisionObject object;
+
+        object.position = Vec3(
             RAND_RANGE(-5.0f, 25.0f),
             RAND_RANGE(5.0f, 15.0f),
             RAND_RANGE(-5.0f, 25.0f)
         );
         //Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
-        Vec3 size = Vec3(0.8f);
-        Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
-        Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
+        object.size = Vec3(0.8f);
+        object.velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
+        object.color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
         //GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;
-        GeometryType geometry = GeometryType::SPHERE;
+        object.geometry = GeometryType::SPHERE;
 
-        world->CreateEntity(position, size, velocity, color, geometry);
+        world->colliders.push_back(object);
     }
 }
 
