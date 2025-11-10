@@ -4,6 +4,7 @@
 #include <unordered_set>
 #include <concurrent_vector.h>
 #include "Profiler.h"
+#include "GlobalSettings.h"
 
 struct
 {
@@ -464,7 +465,7 @@ void World::Update(float deltaTime)
 
 	PROFILE_START("Iterate Velocities");
 
-	for (int i = 0; i < 3; i++)
+	for (uint8_t i = 0; i < GlobalSettings::PhysicsVelocityIterations; ++i)
 	{
 		for (auto& collision : collisions)
 		{
@@ -496,7 +497,7 @@ void World::Update(float deltaTime)
 
 	PROFILE_START("Iterate Positions");
 
-	for (int i = 0; i < 2; i++)
+	for (uint8_t i = 0; i < GlobalSettings::PhysicsPositionIterations; ++i)
 	{
 		for (auto& collision : collisions)
 		{
@@ -508,7 +509,7 @@ void World::Update(float deltaTime)
 			float penetration = (sizes[e1].x * 0.5f + sizes[e2].x * 0.5f) - distance.magnitude();
 
 			float newPenetration = (penetration - 0.01f) > 0.0f ? (penetration - 0.01f) : 0.0f;
-			Vec3 correction = normal * (newPenetration * 0.2f / 2.0f);
+			Vec3 correction = normal * (newPenetration * GlobalSettings::PhysicsPositionCorrection / 2.0f);
 
 			positions[e1] += correction * 0.5f;
 			positions[e2] -= correction * 0.5f;

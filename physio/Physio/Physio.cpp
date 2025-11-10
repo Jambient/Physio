@@ -8,6 +8,7 @@
 #include "imgui_impl_glut.h"
 #include "imgui_impl_opengl2.h"
 #include "Profiler.h"
+#include "GlobalSettings.h"
 
 #include <GL/glut.h>
 #include <GL/freeglut.h>
@@ -120,6 +121,17 @@ void Physio::Display()
         DrawProfileNode(root);
     }
 
+    ImGui::End();
+
+    ImGui::Begin("Physics Settings");
+    ImGui::SliderFloat("Grid Size", &GlobalSettings::PhysicsGridSize, 0.5f, 10.0f, "%.1f");
+    ImGui::SliderScalar("Velocity Iterations", 
+        ImGuiDataType_U8, &GlobalSettings::PhysicsVelocityIterations, 
+        &GlobalSettings::PhysicsVelocityIterationsMinimum, &GlobalSettings::PhysicsVelocityIterationsMaximum);
+    ImGui::SliderScalar("Position Iterations",
+        ImGuiDataType_U8, &GlobalSettings::PhysicsPositionIterations,
+        &GlobalSettings::PhysicsPositionIterationsMinimum, &GlobalSettings::PhysicsPositionIterationsMaximum);
+    ImGui::SliderFloat("Position Correction Percentage", &GlobalSettings::PhysicsPositionCorrection, 0.0f, 1.0f, "%.2f");
     ImGui::End();
 
     ImGui::Render();
@@ -241,7 +253,7 @@ void Physio::Display()
 
     auto frameEnd = std::chrono::high_resolution_clock::now();
     double frameMS = std::chrono::duration<double, std::milli>(frameEnd - frameStartNow).count();
-    std::cout << "Rendering: " << frameMS << " ms\n";
+    //std::cout << "Rendering: " << frameMS << " ms\n";
 }
 
 void Physio::Idle()
@@ -388,7 +400,7 @@ void Physio::InitScene(int boxCount, int sphereCount)
             RAND_RANGE(-5.0f, 25.0f)
         );
         //Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
-        Vec3 size = Vec3(0.8f);
+        Vec3 size = Vec3(0.5f);
         Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
         Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
         //GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;

@@ -1,0 +1,21 @@
+#include "GlobalSettings.h"
+
+namespace GlobalSettings
+{
+	////---- Physics Global Settings ----////
+
+	float PhysicsGridSize = 4.0f;
+	float PhysicsDampening = 0.9f;
+	float PhysicsRestitution = 0.1f;
+	uint8_t PhysicsVelocityIterations = 3;
+	uint8_t PhysicsPositionIterations = 2;
+	float PhysicsPositionCorrection = 0.2f;
+
+	////---- ImGui Global Settings ----////
+
+	uint8_t PhysicsVelocityIterationsMinimum = 1;
+	uint8_t PhysicsVelocityIterationsMaximum = 20;
+
+	uint8_t PhysicsPositionIterationsMinimum = 0;
+	uint8_t PhysicsPositionIterationsMaximum = 20;
+}

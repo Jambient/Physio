@@ -4,11 +4,13 @@ UniformGrid::UniformGrid(const Vec3& minPos, const Vec3& maxPos, float cellSize)
 {
 	m_min = minPos;
 	m_worldSize = maxPos - minPos;
+	SetCellSize(cellSize);
+}
+
+void UniformGrid::SetCellSize(float cellSize)
+{
 	m_resolution = IVec3(static_cast<int>(ceil(m_worldSize.x / cellSize)), static_cast<int>(ceil(m_worldSize.y / cellSize)), static_cast<int>(ceil(m_worldSize.z / cellSize)));
 	m_cellSize = cellSize;
-
-	/*bins.resize(m_resolution.x * m_resolution.y * m_resolution.z);
-	activeCells.reserve(m_resolution.x * m_resolution.y * m_resolution.z);*/
 }
 
 IVec3 UniformGrid::WorldToCell(const Vec3& worldPosition)
