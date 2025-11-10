@@ -272,6 +272,8 @@ void World::BuildGrid()
 
 void World::Update(float deltaTime)
 {
+	grid->SetCellSize(GlobalSettings::PhysicsGridSize);
+
 	const float floorY = 0.0f;
 	const float dampening = 0.7f;
 

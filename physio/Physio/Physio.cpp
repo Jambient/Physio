@@ -1,4 +1,4 @@
-#include "Physio.h"
+﻿#include "Physio.h"
 #include "Callbacks.h"
 #include "globals.h"
 #include "World.h"
@@ -97,6 +97,42 @@ void DrawProfileNode(ProfileNode* node)
     }
 }
 
+void ShowMemoryGrid(const std::vector<bool>& blockUsed, int blocksPerRow = 32) {
+    ImGui::Begin("Memory Grid");
+
+    const float cellSize = 12.0f;  // pixel size of each block
+    const int totalBlocks = static_cast<int>(blockUsed.size());
+    const int rows = (totalBlocks + blocksPerRow - 1) / blocksPerRow;
+
+    ImDrawList* draw_list = ImGui::GetWindowDrawList();
+    ImVec2 origin = ImGui::GetCursorScreenPos();
+
+    // Draw each block
+    for (int i = 0; i < totalBlocks; i++) {
+        int row = i / blocksPerRow;
+        int col = i % blocksPerRow;
+        ImVec2 min = ImVec2(origin.x + col * cellSize, origin.y + row * cellSize);
+        ImVec2 max = ImVec2(min.x + cellSize, min.y + cellSize);
+
+        // Color logic
+        ImU32 color = blockUsed[i] ? IM_COL32(240, 100, 100, 255)   // allocated = red
+            : IM_COL32(60, 160, 80, 255);    // free = green
+
+        draw_list->AddRectFilled(min, max, color);
+    }
+
+    // Make sure ImGui layout accounts for grid size
+    ImGui::Dummy(ImVec2(blocksPerRow * cellSize, rows * cellSize));
+
+    // Optional: Legend
+    ImGui::Separator();
+    ImGui::TextColored(ImVec4(0.94f, 0.39f, 0.39f, 1.0f), "■ Allocated");
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(0.24f, 0.63f, 0.31f, 1.0f), "■ Free");
+
+    ImGui::End();
+}
+
 void Physio::Display()
 {
     PROFILE_START("Display");
@@ -124,7 +160,7 @@ void Physio::Display()
     ImGui::End();
 
     ImGui::Begin("Physics Settings");
-    ImGui::SliderFloat("Grid Size", &GlobalSettings::PhysicsGridSize, 0.5f, 10.0f, "%.1f");
+    ImGui::SliderFloat("Grid Size", &GlobalSettings::PhysicsGridSize, 0.5f, 20.0f, "%.1f");
     ImGui::SliderScalar("Velocity Iterations", 
         ImGuiDataType_U8, &GlobalSettings::PhysicsVelocityIterations, 
         &GlobalSettings::PhysicsVelocityIterationsMinimum, &GlobalSettings::PhysicsVelocityIterationsMaximum);
@@ -133,6 +169,15 @@ void Physio::Display()
         &GlobalSettings::PhysicsPositionIterationsMinimum, &GlobalSettings::PhysicsPositionIterationsMaximum);
     ImGui::SliderFloat("Position Correction Percentage", &GlobalSettings::PhysicsPositionCorrection, 0.0f, 1.0f, "%.2f");
     ImGui::End();
+
+    ImGui::Begin("Rendering Settings");
+    ImGui::Checkbox("Show Cell Colours", &GlobalSettings::CellIndexColouring);
+    ImGui::End();
+
+    //std::vector<bool> memoryBlocks(1024);
+    //for (int i = 0; i < memoryBlocks.size(); i++)
+    //    memoryBlocks[i] = (rand() % 5 == 0); // Randomly mark 20% as used
+    //ShowMemoryGrid(memoryBlocks, 32);
 
     ImGui::Render();
 
@@ -211,14 +256,19 @@ void Physio::Display()
         const Vec3& size = world->sizes[object];
         const GeometryType geometry = world->geometries[object];
 
-        //size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
-        //Vec3 color = Vec3(0.1, 0.1f, 1.0f);
-        const Vec3& velocity = world->velocities[object];
+        Vec3 color;
+        if (GlobalSettings::CellIndexColouring)
+        {
+            size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
+            color = world->grid->IndexToColor(cellIndex);
+        }
+        else
+        {
+            const Vec3& velocity = world->velocities[object];
 
-        float t = velocity.magnitude() / 40.0f;
-        Vec3 color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
-
-        //Vec3 color = world->grid->IndexToColor(cellIndex);
+            float t = velocity.magnitude() / 40.0f;
+            color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
+        }
 
         glPushMatrix();
         glTranslatef(position.x, position.y, position.z);
@@ -400,7 +450,7 @@ void Physio::InitScene(int boxCount, int sphereCount)
             RAND_RANGE(-5.0f, 25.0f)
         );
         //Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
-        Vec3 size = Vec3(0.5f);
+        Vec3 size = Vec3(1.0f);
         Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
         Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
         //GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;

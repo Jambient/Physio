@@ -30,4 +30,8 @@ namespace GlobalSettings
 
 	extern uint8_t PhysicsPositionIterationsMinimum;
 	extern uint8_t PhysicsPositionIterationsMaximum;
+
+	////---- Rendering Settings ----////
+
+	extern bool CellIndexColouring;
 }

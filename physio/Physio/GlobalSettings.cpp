@@ -18,4 +18,7 @@ namespace GlobalSettings
 
 	uint8_t PhysicsPositionIterationsMinimum = 0;
 	uint8_t PhysicsPositionIterationsMaximum = 20;
+
+	////---- Rendering Settings ----////
+	bool CellIndexColouring = false;
 }
