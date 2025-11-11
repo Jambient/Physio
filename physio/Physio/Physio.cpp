@@ -172,6 +172,7 @@ void Physio::Display()
 
     ImGui::Begin("Rendering Settings");
     ImGui::Checkbox("Show Cell Colours", &GlobalSettings::CellIndexColouring);
+    ImGui::Checkbox("Render Walls", &GlobalSettings::RenderWalls);
     ImGui::End();
 
     //std::vector<bool> memoryBlocks(1024);
@@ -187,34 +188,41 @@ void Physio::Display()
 	//gluLookAt(10, 10, 50, 10, 0, 0, 0, 1, 0);
     camera->Update();
 
-	////Draw the side wall
- //   GLfloat diffuseMaterial[] = {0.2f, 0.2f, 0.2f, 1.0f};
- //   glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
+    if (GlobalSettings::RenderWalls)
+    {
+        glDisable(GL_LIGHTING);
 
- //   // Draw the left side wall
- //   glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
- //   Vec3 leftSideWallV1(minX, 0.0f, maxZ);
- //   Vec3 leftSideWallV2(minX, 50.0f, maxZ);
- //   Vec3 leftSideWallV3(minX, 50.0f, minZ);
- //   Vec3 leftSideWallV4(minX, 0.0f, minZ);
- //   drawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
+        //Draw the side wall
+        GLfloat diffuseMaterial[] = { 0.2f, 0.2f, 0.2f, 1.0f };
+        glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
 
- //   // Draw the right side wall
- //   glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
- //   Vec3 rightSideWallV1(maxX, 0.0f, maxZ);
- //   Vec3 rightSideWallV2(maxX, 50.0f, maxZ);
- //   Vec3 rightSideWallV3(maxX, 50.0f, minZ);
- //   Vec3 rightSideWallV4(maxX, 0.0f, minZ);
- //   drawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
+        // Draw the left side wall
+        glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+        Vec3 leftSideWallV1(minX, 0.0f, minZ);
+        Vec3 leftSideWallV2(minX, 50.0f, minZ);
+        Vec3 leftSideWallV3(minX, 50.0f, maxZ);
+        Vec3 leftSideWallV4(minX, 0.0f, maxZ);
+        drawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
+
+        // Draw the right side wall
+        glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+        Vec3 rightSideWallV1(maxX, 0.0f, maxZ);
+        Vec3 rightSideWallV2(maxX, 50.0f, maxZ);
+        Vec3 rightSideWallV3(maxX, 50.0f, minZ);
+        Vec3 rightSideWallV4(maxX, 0.0f, minZ);
+        drawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
 
 
- //   // Draw the back wall
- //   glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
- //   Vec3 backWallV1(minX, 0.0f, minZ);
- //   Vec3 backWallV2(minX, 50.0f, minZ);
- //   Vec3 backWallV3(maxX, 50.0f, minZ);
- //   Vec3 backWallV4(maxX, 0.0f, minZ);
- //   drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
+        // Draw the back wall
+        glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
+        Vec3 backWallV1(maxX, 0.0f, minZ);
+        Vec3 backWallV2(maxX, 50.0f, minZ);
+        Vec3 backWallV3(minX, 50.0f, minZ);
+        Vec3 backWallV4(minX, 0.0f, minZ);
+        drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
+
+        glEnable(GL_LIGHTING);
+    }
 
     Vec3 minPos = world->grid->m_min;
     Vec3 maxPos = minPos + world->grid->m_worldSize;

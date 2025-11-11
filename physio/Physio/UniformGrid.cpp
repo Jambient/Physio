@@ -61,29 +61,29 @@ bool UniformGrid::InBounds(const IVec3& cellPosition)
 		cellPosition.z >= 0 && cellPosition.z < m_resolution.z;
 }
 
-Vec3 UniformGrid::IndexToColor(int cellIndex)
-{
-	Vec3 cell = IDToCell(cellIndex);
-
-	// Normalize coordinates to [0,1]
-	float nx = static_cast<float>(cell.x) / m_resolution.x;
-	float ny = static_cast<float>(cell.y) / m_resolution.y;
-	float nz = static_cast<float>(cell.z) / m_resolution.z;
-
-	// Combine coordinates to get a hue — this gives spatial variation
-	float hue = fmodf(nx * 0.45f + ny * 0.63f + nz * 0.85f, 1.0f);
-
-	return hsvToRgb(hue, 0.8f, 1.0f);
-}
-
 //Vec3 UniformGrid::IndexToColor(int cellIndex)
 //{
 //	Vec3 cell = IDToCell(cellIndex);
-//	uint32_t h = hash3D(cell.x, cell.y, cell.z);
 //
-//	float hue = (h % 360) / 360.0f;
+//	// Normalize coordinates to [0,1]
+//	float nx = static_cast<float>(cell.x) / m_resolution.x;
+//	float ny = static_cast<float>(cell.y) / m_resolution.y;
+//	float nz = static_cast<float>(cell.z) / m_resolution.z;
+//
+//	// Combine coordinates to get a hue — this gives spatial variation
+//	float hue = fmodf(nx * 0.45f + ny * 0.63f + nz * 0.85f, 1.0f);
+//
 //	return hsvToRgb(hue, 0.8f, 1.0f);
 //}
+
+Vec3 UniformGrid::IndexToColor(int cellIndex)
+{
+	Vec3 cell = IDToCell(cellIndex);
+	uint32_t h = hash3D(cell.x, cell.y, cell.z);
+
+	float hue = (h % 360) / 360.0f;
+	return hsvToRgb(hue, 0.8f, 1.0f);
+}
 
 void UniformGrid::Clear()
 {

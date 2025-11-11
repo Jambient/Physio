@@ -21,4 +21,5 @@ namespace GlobalSettings
 
 	////---- Rendering Settings ----////
 	bool CellIndexColouring = false;
+	bool RenderWalls = false;
 }

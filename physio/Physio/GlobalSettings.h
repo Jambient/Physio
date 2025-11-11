@@ -34,4 +34,5 @@ namespace GlobalSettings
 	////---- Rendering Settings ----////
 
 	extern bool CellIndexColouring;
+	extern bool RenderWalls;
 }
