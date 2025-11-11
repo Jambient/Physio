@@ -37,6 +37,7 @@
     <ClCompile Include="Physio.cpp" />
     <ClCompile Include="Profiler.cpp" />
     <ClCompile Include="Sphere.cpp" />
+    <ClCompile Include="ThreadPool.cpp" />
     <ClCompile Include="UniformGrid.cpp" />
     <ClCompile Include="World.cpp" />
   </ItemGroup>
@@ -61,6 +62,7 @@
     <ClInclude Include="Physio.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="Sphere.h" />
+    <ClInclude Include="ThreadPool.h" />
     <ClInclude Include="UniformGrid.h" />
     <ClInclude Include="Vec3.h" />
     <ClInclude Include="World.h" />
