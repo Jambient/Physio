@@ -21,6 +21,13 @@ struct CellRange
 	int count;
 };
 
+struct CollisionManifold
+{
+	Entity entityA;
+	Entity entityB;
+	Vec3 normal;
+};
+
 class World
 {
 public:
@@ -30,11 +37,22 @@ public:
 	Entity CreateEntity(const Vec3& position, const Vec3& size, const Vec3& velocity, const Vec3& color, GeometryType geometry);
 
 	inline bool CheckCollision(Entity e1, Entity e2) noexcept;
-	void ResolveCollision(Entity e1, Entity e2);
 
 	void BuildGrid();
 
 	void Update(float deltaTime);
+
+private:
+	void ProcessAllChunks();
+	void MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPairs);
+	void BuildCellRanges();
+	void IntegrateEntities(float deltaTime);
+	void BuildCollisions(std::vector<CollisionManifold>& collisions);
+	void IterateVelocities(std::vector<CollisionManifold>& collisions);
+	void IteratePositions(std::vector<CollisionManifold>& collisions);
+
+	void ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs);
+	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions);
 
 public:
 	Vec3 positions[MAX_OBJECTS];

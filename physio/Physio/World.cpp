@@ -73,106 +73,89 @@ inline bool World::CheckCollision(Entity e1, Entity e2) noexcept
 	return Vec3::Dot(d, d) < r * r;
 }
 
-void World::ResolveCollision(Entity e1, Entity e2)
-{
-	Vec3 normal = (positions[e1] - positions[e2]).normalized();
-	Vec3 relativeVelocity = velocities[e1] - velocities[e2];
-
-	// Compute the relative velocity along the normal
-	float impulse = Vec3::Dot(relativeVelocity, normal);
-
-	// Ignore collision if objects are moving away from each other
-	if (impulse > 0.0f) {
-		return;
-	}
-
-	// Compute the collision impulse scalar
-	float e = 0.1f; // Coefficient of restitution (0 = inelastic, 1 = elastic)
-	float dampening = 0.9f; // Dampening factor (0.9 = 10% energy reduction)
-	float j = -(1.0f + e) * impulse * dampening;
-
-	velocities[e1] += normal * j;
-	velocities[e2] -= normal * j;
-}
-
 void World::BuildGrid()
 {
 	PROFILE_START("Process Chunks");
+	ProcessAllChunks();
+	PROFILE_END(); // Process Chunks
 
+	if (entityPairs.empty()) return;
+
+	PROFILE_START("Sort Pairs");
+	BuildCellRanges();
+	PROFILE_END(); // Sort Pairs
+}
+
+void World::Update(float deltaTime)
+{
+	grid->SetCellSize(GlobalSettings::PhysicsGridSize);
+
+	PROFILE_START("Build Grid");
+	BuildGrid();
+	PROFILE_END(); // Build Grid
+
+	PROFILE_START("Build Collisions");
+	std::vector<CollisionManifold> collisions;
+	BuildCollisions(collisions);
+	PROFILE_END(); // Build Collisions
+
+	PROFILE_START("Iterate Velocities");
+	IterateVelocities(collisions);
+	PROFILE_END(); // Iterate Velocities
+
+	PROFILE_START("Iterate Positions");
+	IteratePositions(collisions);
+	PROFILE_END(); // Iterate Positions
+
+	PROFILE_START("Integrate Entities");
+	IntegrateEntities(deltaTime);
+	PROFILE_END(); // Intergrate Entities
+}
+
+void World::ProcessAllChunks()
+{
 	entityPairs.clear();
-	cellRanges.clear();
 
 	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
 	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
 
 	const size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
 
-	auto processChunk = [&](size_t start, size_t end, size_t threadIndex)
-		{
-			auto& localPairs = threadPairs[threadIndex];
-			localPairs.reserve((end - start) * 8);
-
-			for (size_t i = start; i < end; ++i)
-			{
-				Entity object = activeEntities[i];
-				const Vec3& position = positions[object];
-				const Vec3& halfSize = sizes[object] * 0.5f;
-
-				const IVec3 minCell = grid->WorldToCell(position - halfSize);
-				const IVec3 maxCell = grid->WorldToCell(position + halfSize);
-
-				for (int x = minCell.x; x <= maxCell.x; ++x)
-				{
-					for (int y = minCell.y; y <= maxCell.y; ++y)
-					{
-						for (int z = minCell.z; z <= maxCell.z; ++z)
-						{
-							IVec3 cellPos(x, y, z);
-							if (!grid->InBounds(cellPos))
-								continue;
-
-							size_t cellID = grid->CellToID(cellPos);
-							localPairs.push_back({ object, cellID });
-						}
-					}
-				}
-			}
-		};
-
-	// start threads
 	std::vector<std::thread> threads;
 	threads.reserve(numThreads);
 
-	for (size_t t = 0; t < numThreads; t++)
+	for (size_t t = 0; t < numThreads; ++t)
 	{
 		size_t start = t * chunkSize;
 		size_t end = std::min(start + chunkSize, activeEntities.size());
 		if (start >= end) break;
 
-		threads.emplace_back(processChunk, start, end, t);
+		threads.emplace_back(&World::ProcessChunk, this, start, end, t, std::ref(threadPairs));
 	}
 
 	for (auto& thread : threads)
 		thread.join();
 
-	// merge all thread results
+	MergeThreadPairs(threadPairs);
+}
+
+void World::MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPairs)
+{
 	size_t totalPairs = 0;
 	for (auto& vec : threadPairs)
 		totalPairs += vec.size();
+
 	entityPairs.reserve(totalPairs);
 
 	for (auto& vec : threadPairs)
-		entityPairs.insert(entityPairs.end(),
-			std::make_move_iterator(vec.begin()),
-			std::make_move_iterator(vec.end()));
+		std::move(vec.begin(), vec.end(), std::back_inserter(entityPairs));
+}
 
-	PROFILE_END(); // Process Chunks
-
-	if (entityPairs.empty()) return;
-
-	PROFILE_START("Sort Pairs");
-
+void World::BuildCellRanges()
+{
 	std::sort(entityPairs.begin(), entityPairs.end(), entityPairLess);
+
+	cellRanges.clear();
 
 	size_t startIndex = 0;
 	size_t currentCell = entityPairs[0].second;
@@ -193,18 +176,12 @@ void World::BuildGrid()
 			}
 		}
 	}
-
-	PROFILE_END(); // Sort Pairs
 }
 
-void World::Update(float deltaTime)
+void World::IntegrateEntities(float deltaTime)
 {
-	grid->SetCellSize(GlobalSettings::PhysicsGridSize);
-
 	const float floorY = 0.0f;
 	const float dampening = 0.7f;
-
-	PROFILE_START("Integrate Entities");
 
 	for (Entity object : activeEntities)
 	{
@@ -244,88 +221,51 @@ void World::Update(float deltaTime)
 			velocities[object].z = -velocities[object].z * dampening;
 		}
 	}
+}
 
-	PROFILE_END(); // Intergrate Entities
-
-	PROFILE_START("Build Grid");
-	BuildGrid();
-	PROFILE_END(); // Build Grid
-
-	PROFILE_START("Build Collisions");
-
+void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
+{
 	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
-	std::vector<std::vector<std::pair<Entity, Entity>>> threadCollisions(numThreads);
-	std::vector<std::thread> threads;
+	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
 
 	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
 
-	auto processRangeChunk = [&](size_t start, size_t end, size_t threadIndex)
-		{
-			auto& local = threadCollisions[threadIndex];
-			local.reserve((end - start) * 8);
-
-			for (size_t c = start; c < end; ++c)
-			{
-				const CellRange& range = cellRanges[c];
-				const size_t begin = range.startIndex;
-				const size_t rangeEnd = begin + range.count;
-
-				// cell has to have more than 1 object for a collision to occur
-				if (range.count <= 1)
-					continue;
-
-				for (size_t i = begin; i < rangeEnd - 1; ++i)
-				{
-					const Entity e1 = entityPairs[i].first;
-					for (size_t j = i + 1; j < rangeEnd; ++j)
-					{
-						const Entity e2 = entityPairs[j].first;
-						if (CheckCollision(e1, e2))
-							local.emplace_back(e1, e2);
-					}
-				}
-			}
-		};
-
-	// start threads
+	std::vector<std::thread> threads;
 	threads.reserve(numThreads);
+
 	for (size_t t = 0; t < numThreads; ++t)
 	{
 		const size_t start = t * chunkSize;
 		const size_t end = std::min(start + chunkSize, cellRanges.size());
 		if (start >= end) break;
-		threads.emplace_back(processRangeChunk, start, end, t);
+
+		threads.emplace_back(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions));
 	}
 
 	for (auto& thread : threads)
 		thread.join();
 
 	// Merge
-	size_t total = 0;
-	for (auto& v : threadCollisions) total += v.size();
-	std::vector<std::pair<Entity, Entity>> collisions;
-	collisions.reserve(total);
-	for (auto& v : threadCollisions)
-		collisions.insert(collisions.end(),
-			std::make_move_iterator(v.begin()),
-			std::make_move_iterator(v.end()));
+	size_t totalCollisions = 0;
+	for (auto& vec : threadCollisions)
+		totalCollisions += vec.size();
 
-	PROFILE_END(); // Build Collisions (Fast)
+	collisions.reserve(totalCollisions);
 
-	PROFILE_START("Iterate Velocities");
+	for (auto& vec : threadCollisions)
+		std::move(vec.begin(), vec.end(), std::back_inserter(collisions));
+}
 
+void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
+{
 	for (uint8_t i = 0; i < GlobalSettings::PhysicsVelocityIterations; ++i)
 	{
-		for (auto& collision : collisions)
+		for (const CollisionManifold& collision : collisions)
 		{
-			Entity e1 = collision.first;
-			Entity e2 = collision.second;
-
-			Vec3 normal = (positions[e1] - positions[e2]).normalized();
-			Vec3 relativeVelocity = velocities[e1] - velocities[e2];
+			Vec3 relativeVelocity = velocities[collision.entityA] - velocities[collision.entityB];
 
 			// Compute the relative velocity along the normal
-			float impulse = Vec3::Dot(relativeVelocity, normal);
+			float impulse = Vec3::Dot(relativeVelocity, collision.normal);
 
 			// Ignore collision if objects are moving away from each other
 			if (impulse > 0.0f) {
@@ -337,33 +277,89 @@ void World::Update(float deltaTime)
 			float dampening = 0.9f; // Dampening factor (0.9 = 10% energy reduction)
 			float j = -(1.0f + e) * impulse * dampening;
 
-			velocities[e1] += normal * j;
-			velocities[e2] -= normal * j;
+			velocities[collision.entityA] += collision.normal * j;
+			velocities[collision.entityB] -= collision.normal * j;
 		}
 	}
+}
 
-	PROFILE_END(); // Iterate Velocities
-
-	PROFILE_START("Iterate Positions");
-
+void World::IteratePositions(std::vector<CollisionManifold>& collisions)
+{
 	for (uint8_t i = 0; i < GlobalSettings::PhysicsPositionIterations; ++i)
 	{
-		for (auto& collision : collisions)
+		for (const CollisionManifold& collision : collisions)
 		{
-			Entity e1 = collision.first;
-			Entity e2 = collision.second;
-
-			Vec3 distance = positions[e1] - positions[e2];
-			Vec3 normal = distance.normalized();
-			float penetration = (sizes[e1].x * 0.5f + sizes[e2].x * 0.5f) - distance.magnitude();
+			Vec3 distance = positions[collision.entityA] - positions[collision.entityB];
+			Vec3 normal = collision.normal;
+			float penetration = (sizes[collision.entityA].x * 0.5f + sizes[collision.entityB].x * 0.5f) - distance.magnitude();
 
 			float newPenetration = (penetration - 0.01f) > 0.0f ? (penetration - 0.01f) : 0.0f;
 			Vec3 correction = normal * (newPenetration * GlobalSettings::PhysicsPositionCorrection / 2.0f);
 
-			positions[e1] += correction * 0.5f;
-			positions[e2] -= correction * 0.5f;
+			positions[collision.entityA] += correction * 0.5f;
+			positions[collision.entityB] -= correction * 0.5f;
 		}
 	}
+}
 
-	PROFILE_END(); // Iterate Positions
+void World::ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs)
+{
+	auto& localPairs = threadPairs[threadIndex];
+	localPairs.reserve((endIndex - startIndex) * 8);
+
+	for (size_t i = startIndex; i < endIndex; ++i)
+	{
+		Entity object = activeEntities[i];
+		const Vec3& position = positions[object];
+		const Vec3& halfSize = sizes[object] * 0.5f;
+
+		const IVec3 minCell = grid->WorldToCell(position - halfSize);
+		const IVec3 maxCell = grid->WorldToCell(position + halfSize);
+
+		for (int x = minCell.x; x <= maxCell.x; ++x)
+		{
+			for (int y = minCell.y; y <= maxCell.y; ++y)
+			{
+				for (int z = minCell.z; z <= maxCell.z; ++z)
+				{
+					IVec3 cellPos(x, y, z);
+					if (!grid->InBounds(cellPos))
+						continue;
+
+					size_t cellID = grid->CellToID(cellPos);
+					localPairs.push_back({ object, cellID });
+				}
+			}
+		}
+	}
+}
+
+void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions)
+{
+	auto& local = threadCollisions[threadIndex];
+	local.reserve((endIndex - startIndex) * 8);
+
+	for (size_t c = startIndex; c < endIndex; ++c)
+	{
+		const CellRange& range = cellRanges[c];
+		const size_t begin = range.startIndex;
+		const size_t rangeEnd = begin + range.count;
+
+		// cell has to have more than 1 object for a collision to occur
+		if (range.count <= 1)
+			continue;
+
+		for (size_t i = begin; i < rangeEnd - 1; ++i)
+		{
+			const Entity e1 = entityPairs[i].first;
+			for (size_t j = i + 1; j < rangeEnd; ++j)
+			{
+				const Entity e2 = entityPairs[j].first;
+				if (CheckCollision(e1, e2))
+				{
+					local.push_back({ e1, e2, (positions[e1] - positions[e2]).normalized() });
+				}
+			}
+		}
+	}
 }
