@@ -351,13 +351,21 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 
 		for (size_t i = begin; i < rangeEnd - 1; ++i)
 		{
+			int collisionCount = GlobalSettings::PhysicsMaxCollisionCount;
+
 			const Entity e1 = entityPairs[i].first;
 			for (size_t j = i + 1; j < rangeEnd; ++j)
 			{
 				const Entity e2 = entityPairs[j].first;
 				if (CheckCollision(e1, e2))
 				{
+					collisionCount--;
 					local.push_back({ e1, e2, (positions[e1] - positions[e2]).normalized() });
+
+					if (collisionCount == 0)
+					{
+						break;
+					}
 				}
 			}
 		}

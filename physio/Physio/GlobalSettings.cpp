@@ -10,6 +10,7 @@ namespace GlobalSettings
 	uint8_t PhysicsVelocityIterations = 3;
 	uint8_t PhysicsPositionIterations = 2;
 	float PhysicsPositionCorrection = 0.2f;
+	int PhysicsMaxCollisionCount = 50;
 
 	////---- ImGui Global Settings ----////
 

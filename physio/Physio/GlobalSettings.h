@@ -23,6 +23,9 @@ namespace GlobalSettings
 	// The percentage of the penetration depth that will be fixed
 	extern float PhysicsPositionCorrection;
 
+	// The maximum collisions allowed for a single object
+	extern int PhysicsMaxCollisionCount;
+
 	////---- ImGui Global Settings ----////
 
 	extern uint8_t PhysicsVelocityIterationsMinimum;

@@ -168,6 +168,7 @@ void Physio::Display()
         ImGuiDataType_U8, &GlobalSettings::PhysicsPositionIterations,
         &GlobalSettings::PhysicsPositionIterationsMinimum, &GlobalSettings::PhysicsPositionIterationsMaximum);
     ImGui::SliderFloat("Position Correction Percentage", &GlobalSettings::PhysicsPositionCorrection, 0.0f, 1.0f, "%.2f");
+    ImGui::SliderInt("Max Per Object Collisions", &GlobalSettings::PhysicsMaxCollisionCount, 1, 100);
     ImGui::End();
 
     ImGui::Begin("Rendering Settings");
