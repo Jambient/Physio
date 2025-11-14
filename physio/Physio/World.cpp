@@ -88,7 +88,7 @@ void World::BuildGrid()
 
 void World::Update(float deltaTime)
 {
-	grid->SetCellSize(GlobalSettings::PhysicsGridSize);
+	grid->SetCellSize(GlobalSettings::Physics::GridSize);
 
 	PROFILE_START("Build Grid");
 	BuildGrid();
@@ -116,7 +116,7 @@ void World::ProcessAllChunks()
 {
 	entityPairs.clear();
 
-	const size_t numThreads = GlobalSettings::ProcessChunksThreadCount;
+	const size_t numThreads = GlobalSettings::Physics::ProcessChunksThreads;
 	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
 
 	const size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
@@ -185,7 +185,7 @@ void World::IntegrateEntities(float deltaTime)
 
 	for (Entity object : activeEntities)
 	{
-		velocities[object].y += GlobalSettings::PhysicsGravity * deltaTime;
+		velocities[object].y += GlobalSettings::Physics::Gravity * deltaTime;
 		positions[object] += velocities[object] * deltaTime;
 
 		if (positions[object].y - sizes[object].y / 2.0f < floorY)
@@ -225,7 +225,7 @@ void World::IntegrateEntities(float deltaTime)
 
 void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 {
-	const size_t numThreads = GlobalSettings::BuildCollisionsThreadCount;
+	const size_t numThreads = GlobalSettings::Physics::BuildCollisionsThreads;
 	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
 
 	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
@@ -258,7 +258,7 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 
 void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 {
-	for (uint8_t i = 0; i < GlobalSettings::PhysicsVelocityIterations; ++i)
+	for (int i = 0; i < GlobalSettings::Physics::VelocityIterations; ++i)
 	{
 		for (const CollisionManifold& collision : collisions)
 		{
@@ -285,7 +285,7 @@ void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 
 void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 {
-	for (uint8_t i = 0; i < GlobalSettings::PhysicsPositionIterations; ++i)
+	for (int i = 0; i < GlobalSettings::Physics::PositionIterations; ++i)
 	{
 		for (const CollisionManifold& collision : collisions)
 		{
@@ -294,7 +294,7 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 			float penetration = (sizes[collision.entityA].x * 0.5f + sizes[collision.entityB].x * 0.5f) - distance.magnitude();
 
 			float newPenetration = (penetration - 0.01f) > 0.0f ? (penetration - 0.01f) : 0.0f;
-			Vec3 correction = normal * (newPenetration * GlobalSettings::PhysicsPositionCorrection / 2.0f);
+			Vec3 correction = normal * (newPenetration * GlobalSettings::Physics::PositionCorrection / 2.0f);
 
 			positions[collision.entityA] += correction * 0.5f;
 			positions[collision.entityB] -= correction * 0.5f;
@@ -379,7 +379,7 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 
 		for (size_t i = begin; i < rangeEnd - 1; ++i)
 		{
-			int collisionCount = GlobalSettings::PhysicsMaxCollisionCount;
+			int collisionCount = GlobalSettings::Physics::MaxPerObjectCollisions;
 
 			const Entity e1 = entityPairs[i].first;
 			for (size_t j = i + 1; j < rangeEnd; ++j)

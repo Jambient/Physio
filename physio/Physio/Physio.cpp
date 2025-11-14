@@ -160,23 +160,19 @@ void Physio::Display()
     ImGui::End();
 
     ImGui::Begin("Physics Settings");
-    ImGui::SliderFloat("Grid Size", &GlobalSettings::PhysicsGridSize, 0.5f, 20.0f, "%.1f");
-    ImGui::SliderScalar("Velocity Iterations", 
-        ImGuiDataType_U8, &GlobalSettings::PhysicsVelocityIterations, 
-        &GlobalSettings::PhysicsVelocityIterationsMinimum, &GlobalSettings::PhysicsVelocityIterationsMaximum);
-    ImGui::SliderScalar("Position Iterations",
-        ImGuiDataType_U8, &GlobalSettings::PhysicsPositionIterations,
-        &GlobalSettings::PhysicsPositionIterationsMinimum, &GlobalSettings::PhysicsPositionIterationsMaximum);
-    ImGui::SliderFloat("Position Correction Percentage", &GlobalSettings::PhysicsPositionCorrection, 0.0f, 1.0f, "%.2f");
-    ImGui::SliderInt("Max Per Object Collisions", &GlobalSettings::PhysicsMaxCollisionCount, 1, 100);
-    ImGui::SliderInt("Build Collisions Thread Count", &GlobalSettings::BuildCollisionsThreadCount, 1, 20);
-    ImGui::SliderInt("Process Chunks Thread Count", &GlobalSettings::ProcessChunksThreadCount, 1, 20);
-    ImGui::SliderFloat("Gravity", &GlobalSettings::PhysicsGravity, -50.0f, 0.0f, "%.2f");
+    ImGui::SliderFloat("Grid Size", &GlobalSettings::Physics::GridSize, 0.5f, 20.0f, "%.1f");
+    ImGui::SliderInt("Velocity Iterations", &GlobalSettings::Physics::VelocityIterations, 1, 20);
+    ImGui::SliderInt("Position Iterations", &GlobalSettings::Physics::PositionIterations, 0, 20);
+    ImGui::SliderFloat("Position Correction Percentage", &GlobalSettings::Physics::PositionCorrection, 0.0f, 1.0f, "%.2f");
+    ImGui::SliderInt("Max Per Object Collisions", &GlobalSettings::Physics::MaxPerObjectCollisions, 1, 100);
+    ImGui::SliderInt("Build Collisions Thread Count", &GlobalSettings::Physics::BuildCollisionsThreads, 1, 20);
+    ImGui::SliderInt("Process Chunks Thread Count", &GlobalSettings::Physics::ProcessChunksThreads, 1, 20);
+    ImGui::SliderFloat("Gravity", &GlobalSettings::Physics::Gravity, -50.0f, 0.0f, "%.2f");
     ImGui::End();
 
     ImGui::Begin("Rendering Settings");
-    ImGui::Checkbox("Show Cell Colours", &GlobalSettings::CellIndexColouring);
-    ImGui::Checkbox("Render Walls", &GlobalSettings::RenderWalls);
+    ImGui::Checkbox("Show Grid Cell Colours", &GlobalSettings::Rendering::GridCellColouring);
+    ImGui::Checkbox("Show Walls", &GlobalSettings::Rendering::ShowWalls);
     ImGui::End();
 
     //std::vector<bool> memoryBlocks(1024);
@@ -192,16 +188,16 @@ void Physio::Display()
 	//gluLookAt(10, 10, 50, 10, 0, 0, 0, 1, 0);
     camera->Update();
 
-    if (GlobalSettings::RenderWalls)
+    if (GlobalSettings::Rendering::ShowWalls)
     {
         glDisable(GL_LIGHTING);
 
         //Draw the side wall
         GLfloat diffuseMaterial[] = { 0.2f, 0.2f, 0.2f, 1.0f };
         glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
+        glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
 
         // Draw the left side wall
-        glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
         Vec3 leftSideWallV1(minX, 0.0f, minZ);
         Vec3 leftSideWallV2(minX, 50.0f, minZ);
         Vec3 leftSideWallV3(minX, 50.0f, maxZ);
@@ -209,21 +205,25 @@ void Physio::Display()
         drawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
 
         // Draw the right side wall
-        glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
         Vec3 rightSideWallV1(maxX, 0.0f, maxZ);
         Vec3 rightSideWallV2(maxX, 50.0f, maxZ);
         Vec3 rightSideWallV3(maxX, 50.0f, minZ);
         Vec3 rightSideWallV4(maxX, 0.0f, minZ);
         drawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
 
-
         // Draw the back wall
-        glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
         Vec3 backWallV1(maxX, 0.0f, minZ);
         Vec3 backWallV2(maxX, 50.0f, minZ);
         Vec3 backWallV3(minX, 50.0f, minZ);
         Vec3 backWallV4(minX, 0.0f, minZ);
         drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
+
+        // Draw the front wall
+        Vec3 frontWallV1(minX, 0.0f, maxZ);
+        Vec3 frontWallV2(minX, 50.0f, maxZ);
+        Vec3 frontWallV3(maxX, 50.0f, maxZ);
+        Vec3 frontWallV4(maxX, 0.0f, maxZ);
+        drawQuad(frontWallV1, frontWallV2, frontWallV3, frontWallV4);
 
         glEnable(GL_LIGHTING);
     }
@@ -269,7 +269,7 @@ void Physio::Display()
         const GeometryType geometry = world->geometries[object];
 
         Vec3 color;
-        if (GlobalSettings::CellIndexColouring)
+        if (GlobalSettings::Rendering::GridCellColouring)
         {
             size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
             color = world->grid->IndexToColor(cellIndex);
