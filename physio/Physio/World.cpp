@@ -116,13 +116,13 @@ void World::ProcessAllChunks()
 {
 	entityPairs.clear();
 
-	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
+	const size_t numThreads = GlobalSettings::ProcessChunksThreadCount;
 	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
 
 	const size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
 
-	std::vector<std::thread> threads;
-	threads.reserve(numThreads);
+	std::vector<std::future<void>> futures;
+	futures.reserve(numThreads);
 
 	for (size_t t = 0; t < numThreads; ++t)
 	{
@@ -130,11 +130,11 @@ void World::ProcessAllChunks()
 		size_t end = std::min(start + chunkSize, activeEntities.size());
 		if (start >= end) break;
 
-		threads.emplace_back(&World::ProcessChunk, this, start, end, t, std::ref(threadPairs));
+		futures.push_back(threadPool.enqueue(&World::ProcessChunk, this, start, end, t, std::ref(threadPairs)));
 	}
 
-	for (auto& thread : threads)
-		thread.join();
+	for (auto& future : futures)
+		future.get();
 
 	MergeThreadPairs(threadPairs);
 }
@@ -153,6 +153,7 @@ void World::MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPa
 
 void World::BuildCellRanges()
 {
+
 	std::sort(entityPairs.begin(), entityPairs.end(), entityPairLess);
 
 	cellRanges.clear();
@@ -225,13 +226,13 @@ void World::IntegrateEntities(float deltaTime)
 
 void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 {
-	const size_t numThreads = std::max(1u, std::thread::hardware_concurrency());
+	const size_t numThreads = GlobalSettings::BuildCollisionsThreadCount;
 	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
 
 	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
 
-	std::vector<std::thread> threads;
-	threads.reserve(numThreads);
+	std::vector<std::future<void>> futures;
+	futures.reserve(numThreads);
 
 	for (size_t t = 0; t < numThreads; ++t)
 	{
@@ -239,11 +240,11 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 		const size_t end = std::min(start + chunkSize, cellRanges.size());
 		if (start >= end) break;
 
-		threads.emplace_back(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions));
+		futures.push_back(threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions)));
 	}
 
-	for (auto& thread : threads)
-		thread.join();
+	for (auto& future : futures)
+		future.get();
 
 	// Merge
 	size_t totalCollisions = 0;

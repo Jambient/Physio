@@ -26,6 +26,10 @@ namespace GlobalSettings
 	// The maximum collisions allowed for a single object
 	extern int PhysicsMaxCollisionCount;
 
+	extern int BuildCollisionsThreadCount;
+
+	extern int ProcessChunksThreadCount;
+
 	////---- ImGui Global Settings ----////
 
 	extern uint8_t PhysicsVelocityIterationsMinimum;

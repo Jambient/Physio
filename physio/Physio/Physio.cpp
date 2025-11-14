@@ -169,6 +169,8 @@ void Physio::Display()
         &GlobalSettings::PhysicsPositionIterationsMinimum, &GlobalSettings::PhysicsPositionIterationsMaximum);
     ImGui::SliderFloat("Position Correction Percentage", &GlobalSettings::PhysicsPositionCorrection, 0.0f, 1.0f, "%.2f");
     ImGui::SliderInt("Max Per Object Collisions", &GlobalSettings::PhysicsMaxCollisionCount, 1, 100);
+    ImGui::SliderInt("Build Collisions Thread Count", &GlobalSettings::BuildCollisionsThreadCount, 1, 20);
+    ImGui::SliderInt("Process Chunks Thread Count", &GlobalSettings::ProcessChunksThreadCount, 1, 20);
     ImGui::End();
 
     ImGui::Begin("Rendering Settings");

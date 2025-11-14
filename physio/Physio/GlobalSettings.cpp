@@ -1,4 +1,5 @@
 #include "GlobalSettings.h"
+#include <thread>
 
 namespace GlobalSettings
 {
@@ -11,6 +12,8 @@ namespace GlobalSettings
 	uint8_t PhysicsPositionIterations = 2;
 	float PhysicsPositionCorrection = 0.2f;
 	int PhysicsMaxCollisionCount = 50;
+	int BuildCollisionsThreadCount = std::thread::hardware_concurrency();
+	int ProcessChunksThreadCount = std::thread::hardware_concurrency();
 
 	////---- ImGui Global Settings ----////
 
