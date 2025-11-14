@@ -185,7 +185,7 @@ void World::IntegrateEntities(float deltaTime)
 
 	for (Entity object : activeEntities)
 	{
-		velocities[object].y += gravity * deltaTime;
+		velocities[object].y += GlobalSettings::PhysicsGravity * deltaTime;
 		positions[object] += velocities[object] * deltaTime;
 
 		if (positions[object].y - sizes[object].y / 2.0f < floorY)

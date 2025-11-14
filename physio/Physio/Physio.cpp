@@ -171,6 +171,7 @@ void Physio::Display()
     ImGui::SliderInt("Max Per Object Collisions", &GlobalSettings::PhysicsMaxCollisionCount, 1, 100);
     ImGui::SliderInt("Build Collisions Thread Count", &GlobalSettings::BuildCollisionsThreadCount, 1, 20);
     ImGui::SliderInt("Process Chunks Thread Count", &GlobalSettings::ProcessChunksThreadCount, 1, 20);
+    ImGui::SliderFloat("Gravity", &GlobalSettings::PhysicsGravity, -50.0f, 0.0f, "%.2f");
     ImGui::End();
 
     ImGui::Begin("Rendering Settings");

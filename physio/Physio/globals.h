@@ -13,8 +13,5 @@
 
 typedef uint32_t Entity;
 
-// gravity - change it and see what happens (usually negative!)
-const float gravity = -19.81f;
-
 //void* operator new (size_t size);
 //void operator delete (void* pMem);

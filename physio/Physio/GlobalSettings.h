@@ -30,6 +30,8 @@ namespace GlobalSettings
 
 	extern int ProcessChunksThreadCount;
 
+	extern float PhysicsGravity;
+
 	////---- ImGui Global Settings ----////
 
 	extern uint8_t PhysicsVelocityIterationsMinimum;
