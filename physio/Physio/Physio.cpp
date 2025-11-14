@@ -171,6 +171,7 @@ void Physio::Display()
     ImGui::SliderInt("Max Per Object Collisions", &GlobalSettings::PhysicsMaxCollisionCount, 1, 100);
     ImGui::SliderInt("Build Collisions Thread Count", &GlobalSettings::BuildCollisionsThreadCount, 1, 20);
     ImGui::SliderInt("Process Chunks Thread Count", &GlobalSettings::ProcessChunksThreadCount, 1, 20);
+    ImGui::SliderFloat("Gravity", &GlobalSettings::PhysicsGravity, -50.0f, 0.0f, "%.2f");
     ImGui::End();
 
     ImGui::Begin("Rendering Settings");
@@ -270,15 +271,44 @@ void Physio::Display()
         Vec3 color;
         if (GlobalSettings::CellIndexColouring)
         {
-            size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
-            color = world->grid->IndexToColor(cellIndex);
+            /*size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
+            color = world->grid->IndexToColor(cellIndex);*/;
+            const Vec3& halfSize = size * 0.5f;
+
+            const IVec3 minCell = world->grid->WorldToCell(position - halfSize);
+            const IVec3 maxCell = world->grid->WorldToCell(position + halfSize);
+
+            Vec3 totalColor;
+            float count = 0;
+
+            for (int x = minCell.x; x <= maxCell.x; ++x)
+            {
+                for (int y = minCell.y; y <= maxCell.y; ++y)
+                {
+                    for (int z = minCell.z; z <= maxCell.z; ++z)
+                    {
+                        IVec3 cellPos(x, y, z);
+                        if (!world->grid->InBounds(cellPos))
+                            continue;
+
+                        size_t cellID = world->grid->CellToID(cellPos);
+                        totalColor += world->grid->IndexToColor(cellID);
+                        count++;
+                    }
+                }
+            }
+
+            color = totalColor / count;
         }
         else
         {
-            const Vec3& velocity = world->velocities[object];
+            /*const Vec3& velocity = world->velocities[object];
 
             float t = velocity.magnitude() / 40.0f;
-            color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
+            color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);*/
+
+            float t = world->heats[object] / 20.0f;
+            color = Vec3(0.1f + 0.9 * t, 0.1f + 0.2f * t, 0.1f);
         }
 
         glPushMatrix();

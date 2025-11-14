@@ -5,6 +5,7 @@
 #include <concurrent_vector.h>
 #include "Profiler.h"
 #include "GlobalSettings.h"
+#include <glm/gtc/random.hpp>
 
 struct
 {
@@ -60,6 +61,7 @@ Entity World::CreateEntity(const Vec3& position, const Vec3& size, const Vec3& v
 	velocities[entity] = velocity;
 	colors[entity] = color;
 	geometries[entity] = geometry;
+	heats[entity] = 3;
 
 	activeEntities.push_back(entity);
 
@@ -110,6 +112,13 @@ void World::Update(float deltaTime)
 	PROFILE_START("Integrate Entities");
 	IntegrateEntities(deltaTime);
 	PROFILE_END(); // Intergrate Entities
+
+	for (const CollisionManifold& manifold : collisions)
+	{
+		float totalHeat = heats[manifold.entityA] + heats[manifold.entityB];
+		heats[manifold.entityA] = totalHeat / 2.0f;
+		heats[manifold.entityB] = totalHeat / 2.0f;
+	}
 }
 
 void World::ProcessAllChunks()
@@ -151,10 +160,37 @@ void World::MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPa
 		std::move(vec.begin(), vec.end(), std::back_inserter(entityPairs));
 }
 
+void World::SortEntityPairs()
+{
+	// sorts entity pairs using counting sort
+	const size_t maximumValue = grid->m_resolution.x * grid->m_resolution.y * grid->m_resolution.z;
+	const size_t arraySize = entityPairs.size();
+	if (arraySize == 0 || maximumValue == 0) return;
+
+	// count frequency of each element
+	std::vector<size_t> count(maximumValue + 1, 0);
+	for (const EntityIndexPair& pair : entityPairs)
+	{
+		count[pair.second + 1]++;
+	}
+
+	// compute prefix sum
+	for (size_t i = 1; i <= maximumValue; ++i)
+		count[i] += count[i - 1];
+
+	// build output array
+	std::vector<EntityIndexPair> sorted(arraySize);
+	for (const EntityIndexPair& pair : entityPairs)
+	{
+		sorted[count[pair.second]++] = pair;
+	}
+
+	entityPairs.swap(sorted);
+}
+
 void World::BuildCellRanges()
 {
-
-	std::sort(entityPairs.begin(), entityPairs.end(), entityPairLess);
+	SortEntityPairs();
 
 	cellRanges.clear();
 
@@ -186,8 +222,27 @@ void World::IntegrateEntities(float deltaTime)
 
 	for (Entity object : activeEntities)
 	{
-		velocities[object].y += gravity * deltaTime;
+		heats[object] -= 5.0f * deltaTime;
+		if (heats[object] < 0)
+		{
+			heats[object] = 0;
+		}
+		glm::tvec3<float> randomVec = glm::sphericalRand(0.5f);
+		Vec3 randomOffset = Vec3(randomVec.x, randomVec.y, randomVec.z);
+
+		velocities[object].y += GlobalSettings::PhysicsGravity * deltaTime + (heats[object] / 40.0f * 25.0f * deltaTime);
+		//velocities[object] += randomOffset * heats[object] / 40.0f * 10.0f * deltaTime;
+
+		float value = 0.6f + heats[object] / 40.0f * 5.0f;
+		sizes[object] = Vec3(value, value, value);
+
 		positions[object] += velocities[object] * deltaTime;
+		//positions[object] += randomOffset * heats[object] / 40.0f * 10.0f * deltaTime;
+
+		if (positions[object].y - sizes[object].y / 2.0f < floorY + 1.0f)// && positions[object].x < maxX - 10.0f && positions[object].z < maxZ - 10.0f)
+		{
+			heats[object] += 20.0f * deltaTime;
+		}
 
 		if (positions[object].y - sizes[object].y / 2.0f < floorY)
 		{

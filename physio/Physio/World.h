@@ -51,6 +51,8 @@ private:
 	void IterateVelocities(std::vector<CollisionManifold>& collisions);
 	void IteratePositions(std::vector<CollisionManifold>& collisions);
 
+	void SortEntityPairs();
+
 	void ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs);
 	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions);
 
@@ -60,6 +62,7 @@ public:
 	Vec3 velocities[MAX_OBJECTS];
 	Vec3 colors[MAX_OBJECTS];
 	GeometryType geometries[MAX_OBJECTS];
+	float heats[MAX_OBJECTS];
 
 	UniformGrid* grid;
 	std::vector<Entity> activeEntities;

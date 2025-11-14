@@ -14,6 +14,7 @@ namespace GlobalSettings
 	int PhysicsMaxCollisionCount = 50;
 	int BuildCollisionsThreadCount = std::thread::hardware_concurrency();
 	int ProcessChunksThreadCount = std::thread::hardware_concurrency();
+	float PhysicsGravity = -19.81f;
 
 	////---- ImGui Global Settings ----////
 
