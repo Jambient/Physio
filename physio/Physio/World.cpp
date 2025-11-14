@@ -153,8 +153,7 @@ void World::MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPa
 
 void World::BuildCellRanges()
 {
-
-	std::sort(entityPairs.begin(), entityPairs.end(), entityPairLess);
+	SortEntityPairs();
 
 	cellRanges.clear();
 
@@ -301,6 +300,34 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 			positions[collision.entityB] -= correction * 0.5f;
 		}
 	}
+}
+
+void World::SortEntityPairs()
+{
+	// sorts entity pairs using counting sort
+	const size_t maximumValue = grid->m_resolution.x * grid->m_resolution.y * grid->m_resolution.z;
+	const size_t arraySize = entityPairs.size();
+	if (arraySize == 0 || maximumValue == 0) return;
+
+	// count frequency of each element
+	std::vector<size_t> count(maximumValue + 1, 0);
+	for (const EntityIndexPair& pair : entityPairs)
+	{
+		count[pair.second + 1]++;
+	}
+
+	// compute prefix sum
+	for (size_t i = 1; i <= maximumValue; ++i)
+		count[i] += count[i - 1];
+
+	// build output array
+	std::vector<EntityIndexPair> sorted(arraySize);
+	for (const EntityIndexPair& pair : entityPairs)
+	{
+		sorted[count[pair.second]++] = pair;
+	}
+
+	entityPairs.swap(sorted);
 }
 
 void World::ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs)
