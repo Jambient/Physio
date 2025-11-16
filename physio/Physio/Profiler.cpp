@@ -69,9 +69,33 @@ void Profiler::SaveState()
 	m_states.push_back(state);
 }
 
-void Profiler::WriteState()
+void Profiler::WriteState(std::string fileName)
 {
-	std::ofstream StateFile("state.csv");
+	std::ofstream StateFile(fileName);
+	std::queue<ProfileNode*> queue;
+	std::vector<std::string> names;
+
+	queue.push(m_root.get());
+
+	while (!queue.empty())
+	{
+		ProfileNode* current = queue.front();
+		queue.pop();
+
+		for (auto& pair : current->children)
+		{
+			queue.push(pair.second.get());
+		}
+
+		names.push_back(current->GetName());
+	}
+
+	std::string firstLine;
+	for (auto& name : names)
+	{
+		firstLine += name + ",";
+	}
+	StateFile << firstLine << std::endl;
 
 	for (auto& state : m_states)
 	{

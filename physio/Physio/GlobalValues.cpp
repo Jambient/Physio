@@ -1,7 +1,7 @@
-#include "GlobalSettings.h"
+#include "GlobalValues.h"
 #include <thread>
 
-namespace GlobalSettings
+namespace GlobalValues
 {
 	namespace Physics
 	{
@@ -21,5 +21,12 @@ namespace GlobalSettings
 	{
 		bool GridCellColouring = false;
 		bool ShowWalls = false;
+	}
+
+	namespace Debug
+	{
+		int CollisionCount = 0;
+		int DuplicateCount = 0;
+		std::unordered_set<uint64_t> Duplicates;
 	}
 }

@@ -4,6 +4,7 @@ class Camera;
 class Vec3;
 
 #include <glm/glm.hpp>
+#include <chrono>
 
 class Physio
 {
@@ -35,5 +36,6 @@ private:
 	Camera* camera;
 
 	glm::ivec2 lockedMousePosition;
+	std::chrono::high_resolution_clock::time_point applicationStartTime;
 };
 

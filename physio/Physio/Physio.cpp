@@ -8,7 +8,7 @@
 #include "imgui_impl_glut.h"
 #include "imgui_impl_opengl2.h"
 #include "Profiler.h"
-#include "GlobalSettings.h"
+#include "GlobalValues.h"
 
 #include <GL/glut.h>
 #include <GL/freeglut.h>
@@ -26,11 +26,12 @@ Physio::Physio(int argc, char* argv[])
 	InitScene(MAX_OBJECTS / 2, MAX_OBJECTS / 2);
 
     camera = new Camera(glm::vec3(10.0f, 10.0f, 50.0f), glm::vec3(0.0f, 180.0f, 0.0f));
+    applicationStartTime = steady_clock::now();
 }
 
 Physio::~Physio()
 {
-    //Profiler::Get()->WriteState();
+    //Profiler::Get()->WriteState("everything-20000.csv");
 
     delete world;
     delete camera;
@@ -126,9 +127,9 @@ void ShowMemoryGrid(const std::vector<bool>& blockUsed, int blocksPerRow = 32) {
 
     // Optional: Legend
     ImGui::Separator();
-    ImGui::TextColored(ImVec4(0.94f, 0.39f, 0.39f, 1.0f), "■ Allocated");
+    ImGui::TextColored(ImVec4(0.94f, 0.39f, 0.39f, 1.0f), "Allocated");
     ImGui::SameLine();
-    ImGui::TextColored(ImVec4(0.24f, 0.63f, 0.31f, 1.0f), "■ Free");
+    ImGui::TextColored(ImVec4(0.24f, 0.63f, 0.31f, 1.0f), "Free");
 
     ImGui::End();
 }
@@ -140,6 +141,9 @@ void Physio::Display()
     static auto frameStart = std::chrono::high_resolution_clock::now();
     auto frameStartNow = std::chrono::high_resolution_clock::now();
 
+    auto now = steady_clock::now();
+    const duration<float> runningTime = now - applicationStartTime;
+
     ImGui_ImplOpenGL2_NewFrame();
     ImGui_ImplGLUT_NewFrame();
     ImGui::NewFrame();
@@ -147,6 +151,7 @@ void Physio::Display()
 
     ImGui::Begin("Application Stats");
     ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
+    ImGui::Text("Total running time: %.3f s", runningTime.count());
     ImGui::End();
 
     ImGui::Begin("Profiler Stats");
@@ -160,19 +165,24 @@ void Physio::Display()
     ImGui::End();
 
     ImGui::Begin("Physics Settings");
-    ImGui::SliderFloat("Grid Size", &GlobalSettings::Physics::GridSize, 0.5f, 20.0f, "%.1f");
-    ImGui::SliderInt("Velocity Iterations", &GlobalSettings::Physics::VelocityIterations, 1, 20);
-    ImGui::SliderInt("Position Iterations", &GlobalSettings::Physics::PositionIterations, 0, 20);
-    ImGui::SliderFloat("Position Correction Percentage", &GlobalSettings::Physics::PositionCorrection, 0.0f, 1.0f, "%.2f");
-    ImGui::SliderInt("Max Per Object Collisions", &GlobalSettings::Physics::MaxPerObjectCollisions, 1, 100);
-    ImGui::SliderInt("Build Collisions Thread Count", &GlobalSettings::Physics::BuildCollisionsThreads, 1, 20);
-    ImGui::SliderInt("Process Chunks Thread Count", &GlobalSettings::Physics::ProcessChunksThreads, 1, 20);
-    ImGui::SliderFloat("Gravity", &GlobalSettings::Physics::Gravity, -50.0f, 0.0f, "%.2f");
+    ImGui::SliderFloat("Grid Size", &GlobalValues::Physics::GridSize, 0.5f, 20.0f, "%.1f");
+    ImGui::SliderInt("Velocity Iterations", &GlobalValues::Physics::VelocityIterations, 1, 20);
+    ImGui::SliderInt("Position Iterations", &GlobalValues::Physics::PositionIterations, 0, 20);
+    ImGui::SliderFloat("Position Correction Percentage", &GlobalValues::Physics::PositionCorrection, 0.0f, 1.0f, "%.2f");
+    ImGui::SliderInt("Max Per Object Collisions", &GlobalValues::Physics::MaxPerObjectCollisions, 1, 100);
+    ImGui::SliderInt("Build Collisions Thread Count", &GlobalValues::Physics::BuildCollisionsThreads, 1, 20);
+    ImGui::SliderInt("Process Chunks Thread Count", &GlobalValues::Physics::ProcessChunksThreads, 1, 20);
+    ImGui::SliderFloat("Gravity", &GlobalValues::Physics::Gravity, -50.0f, 0.0f, "%.2f");
     ImGui::End();
 
     ImGui::Begin("Rendering Settings");
-    ImGui::Checkbox("Show Grid Cell Colours", &GlobalSettings::Rendering::GridCellColouring);
-    ImGui::Checkbox("Show Walls", &GlobalSettings::Rendering::ShowWalls);
+    ImGui::Checkbox("Show Grid Cell Colours", &GlobalValues::Rendering::GridCellColouring);
+    ImGui::Checkbox("Show Walls", &GlobalValues::Rendering::ShowWalls);
+    ImGui::End();
+
+    ImGui::Begin("Debug Values");
+    ImGui::Text("Collision Count: %d", GlobalValues::Debug::CollisionCount);
+    ImGui::Text("Duplicate Count: %d", GlobalValues::Debug::DuplicateCount);
     ImGui::End();
 
     //std::vector<bool> memoryBlocks(1024);
@@ -188,7 +198,7 @@ void Physio::Display()
 	//gluLookAt(10, 10, 50, 10, 0, 0, 0, 1, 0);
     camera->Update();
 
-    if (GlobalSettings::Rendering::ShowWalls)
+    if (GlobalValues::Rendering::ShowWalls)
     {
         glDisable(GL_LIGHTING);
 
@@ -261,15 +271,35 @@ void Physio::Display()
 
     glEnable(GL_LIGHTING);*/
 
-    for (Entity object = 0; object < MAX_OBJECTS; object++) 
+    for (Entity object : world->activeEntities)
+    {
+        world->colors[object] = Vec3(0.1f, 0.1f, 1.0f);
+    }
+
+    for (uint64_t pair : GlobalValues::Debug::Duplicates)
+    {
+        Entity a = pair >> 32;
+        Entity b = pair & 0xFFFFFFFFull;
+        if (a == b)
+        {
+            throw std::runtime_error("");
+        }
+
+        world->colors[a] = Vec3(1.0f, 1.0f, 1.0f);
+        world->colors[b] = Vec3(1.0f, 1.0f, 1.0f);
+    }
+
+    for (Entity object : world->activeEntities)
     {
         const Vec3& position = world->positions[object];
-        //const Vec3& color = world->colors[object];
+        const Vec3& color = world->colors[object];
         const Vec3& size = world->sizes[object];
         const GeometryType geometry = world->geometries[object];
 
-        Vec3 color;
-        if (GlobalSettings::Rendering::GridCellColouring)
+        //if (color.x == 1.0f) continue;
+
+        /*Vec3 color;
+        if (GlobalValues::Rendering::GridCellColouring)
         {
             size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
             color = world->grid->IndexToColor(cellIndex);
@@ -280,7 +310,7 @@ void Physio::Display()
 
             float t = velocity.magnitude() / 40.0f;
             color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
-        }
+        }*/
 
         glPushMatrix();
         glTranslatef(position.x, position.y, position.z);
@@ -464,7 +494,8 @@ void Physio::InitScene(int boxCount, int sphereCount)
         //Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
         Vec3 size = Vec3(1.0f);
         Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
-        Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
+        //Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
+        Vec3 color = Vec3(0.1f, 0.1f, 1.0f);
         //GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;
         GeometryType geometry = GeometryType::SPHERE;
 

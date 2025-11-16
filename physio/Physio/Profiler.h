@@ -41,7 +41,7 @@ public:
 	void Start(const std::string& name);
 	void End();
 	void SaveState();
-	void WriteState();
+	void WriteState(std::string fileName);
 	void Reset();
 
 	ProfileNode* GetRoot() const { return m_root.get(); }

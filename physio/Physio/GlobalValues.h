@@ -1,7 +1,8 @@
 #pragma once
 #include <cstdint>
+#include <unordered_set>
 
-namespace GlobalSettings
+namespace GlobalValues
 {
 	namespace Physics
 	{
@@ -40,5 +41,12 @@ namespace GlobalSettings
 	{
 		extern bool GridCellColouring;
 		extern bool ShowWalls;
+	}
+
+	namespace Debug
+	{
+		extern int CollisionCount;
+		extern int DuplicateCount;
+		extern std::unordered_set<uint64_t> Duplicates;
 	}
 }
