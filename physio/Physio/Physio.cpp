@@ -25,7 +25,7 @@ Physio::Physio(int argc, char* argv[])
 	world = new World();
 	InitScene(MAX_OBJECTS / 2, MAX_OBJECTS / 2);
 
-    camera = new Camera(glm::vec3(10.0f, 10.0f, 50.0f), glm::vec3(0.0f, 180.0f, 0.0f));
+    camera = new Camera(Vec3(10.0f, 10.0f, 50.0f), Vec3(0.0f, 180.0f, 0.0f));
     applicationStartTime = steady_clock::now();
 }
 
@@ -50,9 +50,9 @@ void Physio::Update()
 
     PROFILE_END(); // Physics
 
-    glm::vec3 cameraForwardVector = camera->GetForwardVector();
-    glm::vec3 cameraRightVector = camera->GetRightVector();
-    glm::vec3 cameraUpVector = camera->GetUpVector();
+    Vec3 cameraForwardVector = camera->GetForwardVector();
+    Vec3 cameraRightVector = camera->GetRightVector();
+    Vec3 cameraUpVector = camera->GetUpVector();
 
     // update camera position based on input
     if (InputManager::IsKeyDown('w'))
@@ -271,13 +271,13 @@ void Physio::Display()
     for (Entity object : world->activeEntities)
     {
         const Vec3& position = world->positions[object];
-        const Vec3& color = world->colors[object];
+        //const Vec3& color = world->colors[object];
         const Vec3& size = world->sizes[object];
         const GeometryType geometry = world->geometries[object];
 
         //if (color.x == 1.0f) continue;
 
-        /*Vec3 color;
+        Vec3 color;
         if (GlobalValues::Rendering::GridCellColouring)
         {
             size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
@@ -289,7 +289,7 @@ void Physio::Display()
 
             float t = velocity.magnitude() / 40.0f;
             color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
-        }*/
+        }
 
         glPushMatrix();
         glTranslatef(position.x, position.y, position.z);
@@ -405,10 +405,10 @@ void Physio::Motion(int x, int y)
     // when the right mouse button is down, rotate the camera based on mouse movement
     if (InputManager::IsMouseButtonDown(GLUT_RIGHT_BUTTON))
     {
-        glm::ivec2 currentMousePosition = glm::vec2(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y));
-        glm::ivec2 mouseOffset = currentMousePosition - lockedMousePosition;
+        IVec3 currentMousePosition = IVec3(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y), 0);
+        IVec3 mouseOffset = currentMousePosition - lockedMousePosition;
 
-        camera->OffsetRotation(glm::vec3(mouseOffset.y, -mouseOffset.x, 0.0f) * 0.01f);
+        camera->OffsetRotation(Vec3(mouseOffset.y, -mouseOffset.x, 0.0f) * 0.01f);
 
         // relock the cursor
         SetCursorPos(lockedMousePosition.x, lockedMousePosition.y);

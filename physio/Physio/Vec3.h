@@ -1,6 +1,7 @@
 #pragma once
 
-#include <cmath>
+#define _USE_MATH_DEFINES
+#include <math.h>
 
 class Vec3 {
 public:
@@ -65,6 +66,11 @@ public:
 		z -= other.z;
 	}
 
+	Vec3 operator-() const
+	{
+		return Vec3(-x, -y, -z);
+	}
+
 	static float Dot(const Vec3& a, const Vec3& b)
 	{
 		return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -73,6 +79,11 @@ public:
 	static Vec3 Cross(const Vec3& a, const Vec3& b)
 	{
 		return Vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+	}
+
+	static Vec3 ToRadians(const Vec3& v)
+	{
+		return v * (M_PI / 180.0);
 	}
 };
 
