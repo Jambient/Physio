@@ -12,7 +12,7 @@ struct
 }
 entityPairLess;
 
-World::World() : threadPool(10)
+World::World() : threadPool(20)
 {
 	for (Entity index = 0; index < MAX_OBJECTS; index++)
 	{
@@ -119,7 +119,7 @@ void World::Update(float deltaTime)
 	PROFILE_END(); // Build Collisions
 
 	PROFILE_START("Count Duplicate");
-	GlobalValues::Debug::DuplicateCount = countDuplicateCollisions(collisions);
+	//GlobalValues::Debug::DuplicateCount = countDuplicateCollisions(collisions);
 	PROFILE_END();
 
 	PROFILE_START("Iterate Velocities");

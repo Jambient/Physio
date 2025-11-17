@@ -13,3 +13,4 @@ packages/
 *.csv
 
 physio/Physio/Intel*
+/physio/Physio/x64/Release

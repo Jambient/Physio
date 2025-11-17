@@ -185,6 +185,18 @@ void Physio::Display()
     ImGui::Text("Duplicate Count: %d", GlobalValues::Debug::DuplicateCount);
     ImGui::End();
 
+    ImGui::Begin("Memory Manager");
+    if (ImGui::Button("Corrupt Heap"))
+    {
+        
+    }
+
+    if (ImGui::Button("Walk Heap"))
+    {
+
+    }
+    ImGui::End();
+
     //std::vector<bool> memoryBlocks(1024);
     //for (int i = 0; i < memoryBlocks.size(); i++)
     //    memoryBlocks[i] = (rand() % 5 == 0); // Randomly mark 20% as used
@@ -237,39 +249,6 @@ void Physio::Display()
 
         glEnable(GL_LIGHTING);
     }
-
-    Vec3 minPos = world->grid->m_min;
-    Vec3 maxPos = minPos + world->grid->m_worldSize;
-    float cellSize = world->grid->m_cellSize;
-
-    /*glDisable(GL_LIGHTING);
-
-    for (int posZ = minPos.z; posZ <= maxPos.z; posZ += cellSize)
-    {
-        for (int posY = minPos.y; posY <= maxPos.y; posY += cellSize)
-        {
-            for (int posX = minPos.x; posX <= maxPos.x; posX += cellSize)
-            {
-                glPushMatrix();
-                glTranslatef(posX + cellSize * 0.5f, posY + cellSize * 0.5f, posZ + cellSize * 0.5f);
-
-                size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(Vec3(posX, posY, posZ)));
-                Vec3 color = world->grid->IndexToColor(cellIndex);
-                GLfloat diffuseMaterial[] = { 1.0f, 1.0f, 1.0f, 1.0f };
-                glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
-
-                glColor3f(1.0f, 1.0f, 1.0f);
-
-                glScalef(cellSize, cellSize, cellSize);
-
-                glutWireCube(1.0);
-
-                glPopMatrix();
-            }
-        }
-    }
-
-    glEnable(GL_LIGHTING);*/
 
     for (Entity object : world->activeEntities)
     {
