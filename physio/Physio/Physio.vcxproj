@@ -57,6 +57,7 @@
     <ClInclude Include="MemoryManager.h" />
     <ClInclude Include="Physio.h" />
     <ClInclude Include="Profiler.h" />
+    <ClInclude Include="Quaternion.h" />
     <ClInclude Include="ThreadPool.h" />
     <ClInclude Include="UniformGrid.h" />
     <ClInclude Include="Vec3.h" />
