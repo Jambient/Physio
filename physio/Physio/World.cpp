@@ -1,4 +1,4 @@
-#include "World.h"
+﻿#include "World.h"
 #include <stdexcept>
 #include <algorithm>
 #include <unordered_set>
@@ -119,7 +119,7 @@ void World::Update(float deltaTime)
 	PROFILE_END(); // Build Collisions
 
 	PROFILE_START("Count Duplicate");
-	GlobalValues::Debug::DuplicateCount = countDuplicateCollisions(collisions);
+	//GlobalValues::Debug::DuplicateCount = countDuplicateCollisions(collisions);
 	PROFILE_END();
 
 	PROFILE_START("Iterate Velocities");
@@ -179,6 +179,8 @@ void World::BuildCellRanges()
 	SortEntityPairs();
 
 	cellRanges.clear();
+	cellRanges.resize(grid->m_resolution.x * grid->m_resolution.y * grid->m_resolution.z);
+	activeCellRanges.clear();
 
 	size_t startIndex = 0;
 	size_t currentCell = entityPairs[0].second;
@@ -190,7 +192,8 @@ void World::BuildCellRanges()
 			CellRange range;
 			range.startIndex = startIndex;
 			range.count = i - startIndex;
-			cellRanges.push_back(range);
+			cellRanges[currentCell] = range;
+			activeCellRanges.push_back(currentCell);
 
 			if (i < entityPairs.size())
 			{
@@ -251,7 +254,7 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 	const size_t numThreads = GlobalValues::Physics::BuildCollisionsThreads;
 	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
 
-	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
+	const size_t chunkSize = (activeCellRanges.size() + numThreads - 1) / numThreads;
 
 	std::vector<std::future<void>> futures;
 	futures.reserve(numThreads);
@@ -259,7 +262,7 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 	for (size_t t = 0; t < numThreads; ++t)
 	{
 		const size_t start = t * chunkSize;
-		const size_t end = std::min(start + chunkSize, cellRanges.size());
+		const size_t end = std::min(start + chunkSize, activeCellRanges.size());
 		if (start >= end) break;
 
 		futures.push_back(threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions)));
@@ -357,66 +360,159 @@ void World::SortEntityPairs()
 void World::ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs)
 {
 	auto& localPairs = threadPairs[threadIndex];
-	localPairs.reserve((endIndex - startIndex) * 8);
+	localPairs.reserve(endIndex - startIndex);
 
 	for (size_t i = startIndex; i < endIndex; ++i)
 	{
 		Entity object = activeEntities[i];
 		const Vec3& position = positions[object];
-		const Vec3& halfSize = sizes[object] * 0.5f;
 
-		const IVec3 minCell = grid->WorldToCell(position - halfSize);
-		const IVec3 maxCell = grid->WorldToCell(position + halfSize);
+		const IVec3 cellPos = grid->WorldToCell(position);
+		if (!grid->InBounds(cellPos))
+			continue;
 
-		for (int x = minCell.x; x <= maxCell.x; ++x)
-		{
-			for (int y = minCell.y; y <= maxCell.y; ++y)
-			{
-				for (int z = minCell.z; z <= maxCell.z; ++z)
-				{
-					IVec3 cellPos(x, y, z);
-					if (!grid->InBounds(cellPos))
-						continue;
-
-					size_t cellID = grid->CellToID(cellPos);
-					localPairs.push_back({ object, cellID });
-				}
-			}
-		}
+		size_t cellID = grid->CellToID(cellPos);
+		localPairs.push_back({ object, cellID });
 	}
 }
 
-void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions)
+//void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions)
+//{
+//	auto& local = threadCollisions[threadIndex];
+//	local.reserve((endIndex - startIndex) * 8);
+//
+//	for (size_t c = startIndex; c < endIndex; ++c)
+//	{
+//		const CellRange& range = cellRanges[activeCellRanges[c]];
+//		const size_t begin = range.startIndex;
+//		const size_t rangeEnd = begin + range.count;
+//
+//		// cell has to have more than 1 object for a collision to occur
+//		if (range.count <= 1)
+//			continue;
+//
+//		for (size_t i = begin; i < rangeEnd - 1; ++i)
+//		{
+//			int collisionCount = GlobalValues::Physics::MaxPerObjectCollisions;
+//
+//			const Entity e1 = entityPairs[i].first;
+//			for (size_t j = i + 1; j < rangeEnd; ++j)
+//			{
+//				const Entity e2 = entityPairs[j].first;
+//				if (CheckCollision(e1, e2))
+//				{
+//					collisionCount--;
+//					local.push_back({ e1, e2, (positions[e1] - positions[e2]).normalized() });
+//
+//					if (collisionCount == 0)
+//					{
+//						break;
+//					}
+//				}
+//			}
+//		}
+//	}
+//}
+
+
+void World::BuildCollisionsForRange(
+	size_t startIndex, size_t endIndex,
+	size_t threadIndex,
+	std::vector<std::vector<CollisionManifold>>& threadCollisions)
 {
 	auto& local = threadCollisions[threadIndex];
-	local.reserve((endIndex - startIndex) * 8);
+	local.reserve((endIndex - startIndex) * 12);
 
-	for (size_t c = startIndex; c < endIndex; ++c)
+	const IVec3& res = grid->m_resolution;
+
+	for (size_t n = startIndex; n < endIndex; ++n)
 	{
-		const CellRange& range = cellRanges[c];
-		const size_t begin = range.startIndex;
-		const size_t rangeEnd = begin + range.count;
+		// Current cell (linear index)
+		size_t cellID = activeCellRanges[n];
+		const CellRange& rangeA = cellRanges[cellID];
 
-		// cell has to have more than 1 object for a collision to occur
-		if (range.count <= 1)
-			continue;
+		if (rangeA.count == 0) continue;
 
-		for (size_t i = begin; i < rangeEnd - 1; ++i)
+		const size_t beginA = rangeA.startIndex;
+		const size_t endA = beginA + rangeA.count;
+
+		// ----------------------------------------------------
+		// 1. COLLISIONS *WITHIN* THIS CELL
+		// ----------------------------------------------------
+		if (rangeA.count > 1)
 		{
-			int collisionCount = GlobalValues::Physics::MaxPerObjectCollisions;
-
-			const Entity e1 = entityPairs[i].first;
-			for (size_t j = i + 1; j < rangeEnd; ++j)
+			for (size_t i = beginA; i < endA - 1; ++i)
 			{
-				const Entity e2 = entityPairs[j].first;
-				if (CheckCollision(e1, e2))
-				{
-					collisionCount--;
-					local.push_back({ e1, e2, (positions[e1] - positions[e2]).normalized() });
+				int remaining = GlobalValues::Physics::MaxPerObjectCollisions;
+				Entity e1 = entityPairs[i].first;
 
-					if (collisionCount == 0)
+				for (size_t j = i + 1; j < endA; ++j)
+				{
+					Entity e2 = entityPairs[j].first;
+
+					if (CheckCollision(e1, e2))
 					{
-						break;
+						remaining--;
+						local.push_back({ e1, e2, (positions[e1] - positions[e2]).normalized() });
+						if (remaining == 0) break;
+					}
+				}
+			}
+		}
+
+		// ----------------------------------------------------
+		// 2. HALF-NEIGHBOR COLLISIONS (13 neighbors)
+		// ----------------------------------------------------
+		// Convert ID → 3D cell coordinates
+		int cx = int(cellID % res.x);
+		int cy = int((cellID / res.x) % res.y);
+		int cz = int(cellID / (res.x * res.y));
+
+		for (int dz = 0; dz <= 1; dz++)
+		{
+			for (int dy = (dz == 0 ? 0 : -1); dy <= 1; dy++)
+			{
+				for (int dx = (dz == 0 && dy == 0 ? 1 : -1); dx <= 1; dx++)
+				{
+					// Skip self
+					if (dx == 0 && dy == 0 && dz == 0)
+						continue;
+
+					int nx = cx + dx;
+					int ny = cy + dy;
+					int nz = cz + dz;
+
+					if (!grid->InBounds({ nx, ny, nz }))
+						continue;
+
+					size_t neighborID = grid->CellToID({ nx, ny, nz });
+					const CellRange& rangeB = cellRanges[neighborID];
+
+					if (rangeB.count == 0)
+						continue;
+
+					const size_t beginB = rangeB.startIndex;
+					const size_t endB = beginB + rangeB.count;
+
+					// ----------------------------------------------------
+					// Cross-cell pair testing (unique, no duplicates)
+					// ----------------------------------------------------
+					for (size_t i = beginA; i < endA; ++i)
+					{
+						int remaining = GlobalValues::Physics::MaxPerObjectCollisions;
+						Entity e1 = entityPairs[i].first;
+
+						for (size_t j = beginB; j < endB; ++j)
+						{
+							Entity e2 = entityPairs[j].first;
+
+							if (CheckCollision(e1, e2))
+							{
+								remaining--;
+								local.push_back({ e1, e2, (positions[e1] - positions[e2]).normalized() });
+								if (remaining == 0) break;
+							}
+						}
 					}
 				}
 			}

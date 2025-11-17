@@ -31,7 +31,7 @@ Physio::Physio(int argc, char* argv[])
 
 Physio::~Physio()
 {
-    //Profiler::Get()->WriteState("everything-20000.csv");
+    Profiler::Get()->WriteState("neighbour-checking-20000.csv");
 
     delete world;
     delete camera;

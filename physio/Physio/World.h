@@ -71,6 +71,7 @@ private:
 
 	std::vector<EntityIndexPair> entityPairs;
 	std::vector<CellRange> cellRanges;
+	std::vector<size_t> activeCellRanges;
 
 	std::mutex entityPairsMutex;
 
