@@ -28,6 +28,12 @@ UniformGrid::UniformGrid(const Vec3& minPos, const Vec3& maxPos, float cellSize)
 	SetCellSize(cellSize);
 }
 
+void UniformGrid::SetMinMax(const Vec3& minPos, const Vec3& maxPos)
+{
+	m_min = minPos;
+	m_worldSize = maxPos - minPos;
+}
+
 void UniformGrid::SetCellSize(float cellSize)
 {
 	m_resolution = IVec3(static_cast<int>(ceil(m_worldSize.x / cellSize)), static_cast<int>(ceil(m_worldSize.y / cellSize)), static_cast<int>(ceil(m_worldSize.z / cellSize)));

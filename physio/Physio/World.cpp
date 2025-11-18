@@ -20,8 +20,8 @@ World::World() : threadPool(20)
 	}
 	activeEntities.reserve(MAX_OBJECTS);
 
-	Vec3 minPos = Vec3(minX, 0.0f, minZ);
-	Vec3 maxPos = Vec3(maxX, 50.0f, maxZ);
+	Vec3 minPos = Vec3(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
+	Vec3 maxPos = Vec3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
 	grid = new UniformGrid(minPos, maxPos, 4.0f);
 
 	entityPairs.reserve(activeEntities.size());
@@ -107,6 +107,10 @@ int countDuplicateCollisions(const std::vector<CollisionManifold>& collisions)
 
 void World::Update(float deltaTime)
 {
+	Vec3 minPos = Vec3(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
+	Vec3 maxPos = Vec3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
+
+	grid->SetMinMax(minPos, maxPos);
 	grid->SetCellSize(GlobalValues::Physics::GridSize);
 
 	PROFILE_START("Build Grid");
@@ -218,8 +222,8 @@ void World::IntegrateEntities(float deltaTime)
 		}
 
 		Vec3 halfSize = sizes[object] * 0.5f;
-		float minXBound = minX + halfSize.x;
-		float maxXBound = maxX - halfSize.x;
+		float minXBound = GlobalValues::SceneBounds::Min.x + halfSize.x;
+		float maxXBound = GlobalValues::SceneBounds::Max.x - halfSize.x;
 		if (positions[object].x < minXBound)
 		{
 			positions[object].x = minXBound;
@@ -231,8 +235,8 @@ void World::IntegrateEntities(float deltaTime)
 			velocities[object].x = -velocities[object].x * dampening;
 		}
 
-		float minZBound = minZ + halfSize.z;
-		float maxZBound = maxZ - halfSize.z;
+		float minZBound = GlobalValues::SceneBounds::Min.z + halfSize.z;
+		float maxZBound = GlobalValues::SceneBounds::Max.z - halfSize.z;
 		if (positions[object].z < minZBound)
 		{
 			positions[object].z = minZBound;

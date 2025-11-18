@@ -14,3 +14,4 @@ packages/
 
 physio/Physio/Intel*
 /physio/Physio/x64/Release
+/physio/Physio/x64/Debug

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <unordered_set>
+#include "Vec3.h"
 
 namespace GlobalValues
 {
@@ -48,5 +49,11 @@ namespace GlobalValues
 		extern int CollisionCount;
 		extern int DuplicateCount;
 		extern std::unordered_set<uint64_t> Duplicates;
+	}
+
+	namespace SceneBounds
+	{
+		extern Vec3 Min;
+		extern Vec3 Max;
 	}
 }

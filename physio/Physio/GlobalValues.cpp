@@ -29,4 +29,10 @@ namespace GlobalValues
 		int DuplicateCount = 0;
 		std::unordered_set<uint64_t> Duplicates;
 	}
+
+	namespace SceneBounds
+	{
+		Vec3 Min = Vec3(-10.0f, 0.0f, -30.0f);
+		Vec3 Max = Vec3(30.0f, 0.0f, 30.0f);
+	}
 }

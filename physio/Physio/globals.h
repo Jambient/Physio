@@ -2,12 +2,12 @@
 #include <cstdint>
 #include <math.h>
 
-#define minX -10.0f
-#define maxX 30.0f
-#define minZ -30.0f
-#define maxZ 30.0f
+//#define minX -10.0f
+//#define maxX 30.0f
+//#define minZ -30.0f
+//#define maxZ 30.0f
 
-#define MAX_OBJECTS 10000
+#define MAX_OBJECTS 30000
 
 #define RAND_RANGE(min, max) (min + static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * (max - min))
 

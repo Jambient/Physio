@@ -187,6 +187,13 @@ void Physio::Display()
     ImGui::Text("Duplicate Count: %d", GlobalValues::Debug::DuplicateCount);
     ImGui::End();
 
+    ImGui::Begin("Scene");
+    ImGui::SliderFloat("Minimum X", &GlobalValues::SceneBounds::Min.x, -100.0f, GlobalValues::SceneBounds::Max.x - 5.0f);
+    ImGui::SliderFloat("Minimum Z", &GlobalValues::SceneBounds::Min.z, -100.0f, GlobalValues::SceneBounds::Max.z - 5.0f);
+    ImGui::SliderFloat("Maximum X", &GlobalValues::SceneBounds::Max.x, GlobalValues::SceneBounds::Min.x + 5.0f, 100.0f);
+    ImGui::SliderFloat("Maximum Z", &GlobalValues::SceneBounds::Max.z, GlobalValues::SceneBounds::Min.z + 5.0f, 100.0f);
+    ImGui::End();
+
     ImGui::Begin("Memory Manager");
     if (ImGui::Button("Corrupt Heap"))
     {
@@ -222,31 +229,31 @@ void Physio::Display()
         glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
 
         // Draw the left side wall
-        Vec3 leftSideWallV1(minX, 0.0f, minZ);
-        Vec3 leftSideWallV2(minX, 50.0f, minZ);
-        Vec3 leftSideWallV3(minX, 50.0f, maxZ);
-        Vec3 leftSideWallV4(minX, 0.0f, maxZ);
+        Vec3 leftSideWallV1(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 leftSideWallV2(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 leftSideWallV3(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 leftSideWallV4(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Max.z);
         drawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
 
         // Draw the right side wall
-        Vec3 rightSideWallV1(maxX, 0.0f, maxZ);
-        Vec3 rightSideWallV2(maxX, 50.0f, maxZ);
-        Vec3 rightSideWallV3(maxX, 50.0f, minZ);
-        Vec3 rightSideWallV4(maxX, 0.0f, minZ);
+        Vec3 rightSideWallV1(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 rightSideWallV2(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 rightSideWallV3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 rightSideWallV4(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Min.z);
         drawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
 
         // Draw the back wall
-        Vec3 backWallV1(maxX, 0.0f, minZ);
-        Vec3 backWallV2(maxX, 50.0f, minZ);
-        Vec3 backWallV3(minX, 50.0f, minZ);
-        Vec3 backWallV4(minX, 0.0f, minZ);
+        Vec3 backWallV1(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 backWallV2(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 backWallV3(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 backWallV4(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
         drawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
 
         // Draw the front wall
-        Vec3 frontWallV1(minX, 0.0f, maxZ);
-        Vec3 frontWallV2(minX, 50.0f, maxZ);
-        Vec3 frontWallV3(maxX, 50.0f, maxZ);
-        Vec3 frontWallV4(maxX, 0.0f, maxZ);
+        Vec3 frontWallV1(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 frontWallV2(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 frontWallV3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 frontWallV4(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Max.z);
         drawQuad(frontWallV1, frontWallV2, frontWallV3, frontWallV4);
 
         glEnable(GL_LIGHTING);

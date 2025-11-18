@@ -14,6 +14,7 @@ struct UniformGrid
 	std::vector<size_t> activeCells;*/
 
 	UniformGrid(const Vec3& minPos, const Vec3& maxPos, float cellSize);
+	void SetMinMax(const Vec3& minPos, const Vec3& maxPos);
 	void SetCellSize(float cellSize);
 
 	IVec3 WorldToCell(const Vec3& worldPosition);
