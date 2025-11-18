@@ -1,22 +1,12 @@
 #include <chrono>
 #include <GL/glut.h>
 #include <GL/freeglut.h>
-#include "Physio.h"
 #include "imgui.h"
 #include "imgui_impl_glut.h"
 #include "imgui_impl_opengl2.h"
-#include "MemoryManager.h"
 
-//#include <memory_resource>
-//
-//class arena_allocator : public std::pmr::memory_resource
-//{
-//
-//};
-//
-//arena_allocator myArena;
-//std::pmr::vector<char> myVec = std::pmr::vector<char>{ &myArena };
-//std::queue<int, std::pmr::deque<int>>
+#include "Physio.h"
+#include "TrackerMacros.h"
 
 Physio* g_game;
 

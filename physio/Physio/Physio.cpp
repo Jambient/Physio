@@ -1,4 +1,9 @@
-﻿#include "Physio.h"
+﻿#include <GL/glut.h>
+#include <GL/freeglut.h>
+#include <chrono>
+#include <iostream>
+
+#include "Physio.h"
 #include "Callbacks.h"
 #include "globals.h"
 #include "World.h"
@@ -9,12 +14,9 @@
 #include "imgui_impl_opengl2.h"
 #include "Profiler.h"
 #include "GlobalValues.h"
-#include "MemoryManager.h"
+#include "MemoryTracker.h"
 
-#include <GL/glut.h>
-#include <GL/freeglut.h>
-#include <chrono>
-#include <iostream>
+#include "TrackerMacros.h"
 
 using namespace std::chrono;
 GLuint sphereList = 0;
@@ -36,13 +38,12 @@ Physio::~Physio()
 
     delete world;
     delete camera;
-    MemoryManager::Get().Destroy();
 }
 
 void Physio::Update()
 {
-    Profiler::Get()->SaveState();
-    Profiler::Get()->Reset();
+    //Profiler::Get().SaveState();
+    Profiler::Get().Reset();
 
     PROFILE_START("Physics");
 
@@ -100,42 +101,6 @@ void DrawProfileNode(ProfileNode* node)
     }
 }
 
-void ShowMemoryGrid(const std::vector<bool>& blockUsed, int blocksPerRow = 32) {
-    ImGui::Begin("Memory Grid");
-
-    const float cellSize = 12.0f;  // pixel size of each block
-    const int totalBlocks = static_cast<int>(blockUsed.size());
-    const int rows = (totalBlocks + blocksPerRow - 1) / blocksPerRow;
-
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-    ImVec2 origin = ImGui::GetCursorScreenPos();
-
-    // Draw each block
-    for (int i = 0; i < totalBlocks; i++) {
-        int row = i / blocksPerRow;
-        int col = i % blocksPerRow;
-        ImVec2 min = ImVec2(origin.x + col * cellSize, origin.y + row * cellSize);
-        ImVec2 max = ImVec2(min.x + cellSize, min.y + cellSize);
-
-        // Color logic
-        ImU32 color = blockUsed[i] ? IM_COL32(240, 100, 100, 255)   // allocated = red
-            : IM_COL32(60, 160, 80, 255);    // free = green
-
-        draw_list->AddRectFilled(min, max, color);
-    }
-
-    // Make sure ImGui layout accounts for grid size
-    ImGui::Dummy(ImVec2(blocksPerRow * cellSize, rows * cellSize));
-
-    // Optional: Legend
-    ImGui::Separator();
-    ImGui::TextColored(ImVec4(0.94f, 0.39f, 0.39f, 1.0f), "Allocated");
-    ImGui::SameLine();
-    ImGui::TextColored(ImVec4(0.24f, 0.63f, 0.31f, 1.0f), "Free");
-
-    ImGui::End();
-}
-
 void Physio::Display()
 {
     PROFILE_START("Display");
@@ -158,7 +123,7 @@ void Physio::Display()
 
     ImGui::Begin("Profiler Stats");
 
-    ProfileNode* root = Profiler::Get()->GetRoot();
+    ProfileNode* root = Profiler::Get().GetRoot();
     if (root != nullptr)
     {
         DrawProfileNode(root);
@@ -194,22 +159,51 @@ void Physio::Display()
     ImGui::SliderFloat("Maximum Z", &GlobalValues::SceneBounds::Max.z, GlobalValues::SceneBounds::Min.z + 5.0f, 100.0f);
     ImGui::End();
 
-    ImGui::Begin("Memory Manager");
+
+    MemoryTracker& memoryTracker = MemoryTracker::Get();
+    ImGui::Begin("Memory Tracker");
+    ImGui::Text("Allocations: %d", memoryTracker.GetAllocationCount());
+    ImGui::Text("Total Size: %.2f KB", memoryTracker.GetAllocationSize() / 1024.0f);
+    if (ImGui::Button("Walk the Heap"))
+    {
+        memoryTracker.WalkTheHeap();
+    }
+
     if (ImGui::Button("Corrupt Heap"))
     {
-        
+        char* buf = new char[16];
+        const char* msg = "Hello World Overflow";
+
+        memcpy(buf, msg, strlen(msg));
     }
 
-    if (ImGui::Button("Walk Heap"))
+    if (ImGui::Button("Measure Top Allocations"))
     {
+        memoryTracker.CalculateTopAllocations();
+    }
+    if (memoryTracker.sortedTotals.size() > 0)
+    {
+        size_t displayCount = std::min<size_t>(10, memoryTracker.sortedTotals.size());
+
+        if (ImGui::BeginTable("TopFiles", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+        {
+            ImGui::TableSetupColumn("File");
+            ImGui::TableSetupColumn("Total Bytes");
+            ImGui::TableHeadersRow();
+
+            for (size_t i = 0; i < displayCount; i++)
+            {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0); ImGui::Text("%s", memoryTracker.sortedTotals[i].first.c_str());
+                ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", memoryTracker.sortedTotals[i].second / 1024.0f);
+            }
+
+            ImGui::EndTable();
+        }
 
     }
-    ImGui::End();
 
-    //std::vector<bool> memoryBlocks(1024);
-    //for (int i = 0; i < memoryBlocks.size(); i++)
-    //    memoryBlocks[i] = (rand() % 5 == 0); // Randomly mark 20% as used
-    //ShowMemoryGrid(memoryBlocks, 32);
+    ImGui::End();
 
     ImGui::Render();
 

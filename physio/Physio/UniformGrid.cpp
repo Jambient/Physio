@@ -1,5 +1,7 @@
 #include "UniformGrid.h"
 
+#include "TrackerMacros.h"
+
 Vec3 hsvToRgb(float h, float s, float v) {
 	float c = v * s;
 	float x = c * (1.0f - fabsf(fmodf(h * 6.0f, 2.0f) - 1.0f));

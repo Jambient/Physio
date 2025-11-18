@@ -29,7 +29,7 @@ private:
 template<class F, class... Args>
 inline auto ThreadPool::enqueue(F&& f, Args&&... args)
 {
-	using returnType = typename std::result_of_t<F(Args...)>;
+	using returnType = typename std::invoke_result_t<F, Args...>;
 
 	auto task = std::make_shared<std::packaged_task<returnType()>>(
 		std::bind(std::forward<F>(f), std::forward<Args>(args)...)

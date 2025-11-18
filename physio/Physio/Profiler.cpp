@@ -2,16 +2,12 @@
 #include <queue>
 #include <fstream>
 
-Profiler* Profiler::m_instance = nullptr;
+#include "TrackerMacros.h"
 
-Profiler* Profiler::Get()
+Profiler& Profiler::Get()
 {
-	if (m_instance == nullptr)
-	{
-		m_instance = new Profiler();
-	}
-
-	return m_instance;
+	static Profiler instance;
+	return instance;
 }
 
 void Profiler::Start(const std::string& name)

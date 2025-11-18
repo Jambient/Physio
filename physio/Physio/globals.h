@@ -7,11 +7,8 @@
 //#define minZ -30.0f
 //#define maxZ 30.0f
 
-#define MAX_OBJECTS 30000
+#define MAX_OBJECTS 5000
 
 #define RAND_RANGE(min, max) (min + static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * (max - min))
 
 typedef uint32_t Entity;
-
-//void* operator new (size_t size);
-//void operator delete (void* pMem);

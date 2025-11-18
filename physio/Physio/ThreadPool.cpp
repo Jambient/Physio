@@ -1,5 +1,7 @@
 #include "ThreadPool.h"
 
+#include "TrackerMacros.h"
+
 ThreadPool::ThreadPool(int numThreads)
 {
 	stop = false;

@@ -6,6 +6,8 @@
 #include "Profiler.h"
 #include "GlobalValues.h"
 
+#include "TrackerMacros.h"
+
 struct
 {
 	bool operator() (const EntityIndexPair& a, const EntityIndexPair& b) const { return a.second < b.second; }

@@ -1,4 +1,5 @@
 #include "InputManager.h"
+#include "TrackerMacros.h"
 
 namespace InputManager
 {

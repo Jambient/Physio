@@ -36,7 +36,7 @@ public:
 	Profiler(Profiler& other) = delete;
 	void operator=(const Profiler&) = delete;
 
-	static Profiler* Get();
+	static Profiler& Get();
 
 	void Start(const std::string& name);
 	void End();
@@ -49,8 +49,6 @@ public:
 private:
 	Profiler();
 
-	static Profiler* m_instance;
-
 private:
 	std::unique_ptr<ProfileNode> m_root;
 	ProfileNode* m_current = nullptr;
@@ -58,5 +56,5 @@ private:
 	std::vector<std::string> m_headers;
 };
 
-#define PROFILE_START(name) Profiler::Get()->Start(name)
-#define PROFILE_END() Profiler::Get()->End()
+#define PROFILE_START(name) Profiler::Get().Start(name)
+#define PROFILE_END() Profiler::Get().End()
