@@ -1,7 +1,7 @@
 #pragma once
-
-#define _USE_MATH_DEFINES
+#include <numbers>
 #include <math.h>
+#define PI std::numbers::pi_v<float>
 
 class Vec3 {
 public:
@@ -83,7 +83,7 @@ public:
 
 	static Vec3 ToRadians(const Vec3& v)
 	{
-		return v * (M_PI / 180.0);
+		return v * (PI / 180.0f);
 	}
 };
 

@@ -53,9 +53,9 @@ size_t UniformGrid::CellToID(const IVec3& cellPosition)
 	return static_cast<size_t>(cellPosition.z) * m_resolution.x * m_resolution.y + cellPosition.y * m_resolution.x + cellPosition.x;
 }
 
-Vec3 UniformGrid::IDToCell(size_t ID)
+IVec3 UniformGrid::IDToCell(size_t ID)
 {
-	return Vec3(
+	return IVec3(
 		ID % (int)m_resolution.x,
 		(int)(ID / m_resolution.x) % (int)m_resolution.y,
 		ID / (m_resolution.x * m_resolution.y)
@@ -84,9 +84,9 @@ bool UniformGrid::InBounds(const IVec3& cellPosition)
 //	return hsvToRgb(hue, 0.8f, 1.0f);
 //}
 
-Vec3 UniformGrid::IndexToColor(int cellIndex)
+Vec3 UniformGrid::IndexToColor(size_t cellIndex)
 {
-	Vec3 cell = IDToCell(cellIndex);
+	IVec3 cell = IDToCell(cellIndex);
 	uint32_t h = hash3D(cell.x, cell.y, cell.z);
 
 	float hue = (h % 360) / 360.0f;

@@ -18,7 +18,7 @@ typedef std::pair<Entity, size_t> EntityIndexPair;
 struct CellRange
 {
 	size_t startIndex;
-	int count;
+	size_t count;
 };
 
 struct CollisionManifold

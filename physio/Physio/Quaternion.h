@@ -1,10 +1,10 @@
 #pragma once
-#define _USE_MATH_DEFINES
-#define EPSILON 1e-6f
-
-#include <math.h>
+#include <numbers>
 #include <array>
 #include "Vec3.h"
+
+#define PI std::numbers::pi_v<float>
+#define EPSILON 1e-6f
 
 // this quaternion class was made with great help from https://www.3dgep.com/understanding-quaternions/ 
 // which goes through a large amount of the required equations.
@@ -69,7 +69,7 @@ public:
 		// pitch (y-axis rotation)
 		float sinp = 2 * (normQ.r * normQ.j - normQ.k * normQ.i);
 		if (fabs(sinp) >= 1)
-			angles.y = copysignf(M_PI / 2.0f, sinp); // Use 90 degrees if out of range
+			angles.y = copysignf(PI / 2.0f, sinp); // Use 90 degrees if out of range
 		else
 			angles.y = asinf(sinp);
 
@@ -166,16 +166,16 @@ public:
 	// static methods
 	static float Angle(const Quaternion& a, const Quaternion& b)
 	{
-		return acos(Dot(a, b) / (a.magnitude() * b.magnitude()));
+		return acosf(Dot(a, b) / (a.magnitude() * b.magnitude()));
 	}
 
 	static Quaternion AngleAxis(float angleRadians, const Vec3& v)
 	{
 		float halfAngle = angleRadians * 0.5f;
-		float sinHalfAngle = sin(halfAngle);
+		float sinHalfAngle = sinf(halfAngle);
 		Vec3 vNorm = v.normalized();
 
-		return Quaternion(cos(halfAngle), sinHalfAngle * vNorm.x, sinHalfAngle * vNorm.y, sinHalfAngle * vNorm.z);
+		return Quaternion(cosf(halfAngle), sinHalfAngle * vNorm.x, sinHalfAngle * vNorm.y, sinHalfAngle * vNorm.z);
 	}
 
 	static float Dot(const Quaternion& a, const Quaternion& b)
@@ -205,7 +205,7 @@ public:
 		b.normalize();
 
 		float angle = Angle(a, b);
-		float sinAngle = sin(angle);
+		float sinAngle = sinf(angle);
 
 		// this stops divide by zero errors for small angles
 		if (fabsf(sinAngle) < EPSILON) { return Lerp(a, b, t); }
@@ -214,8 +214,8 @@ public:
 		float dot = Dot(a, b);
 		Quaternion adjustedA = dot < 0 ? -a : a;
 
-		float factorA = sin((1.0f - t) * angle) / sinAngle;
-		float factorB = sin(t * angle) / sinAngle;
+		float factorA = sinf((1.0f - t) * angle) / sinAngle;
+		float factorB = sinf(t * angle) / sinAngle;
 
 		// Perform the spherical linear interpolation
 		return adjustedA * factorA + b * factorB;
@@ -261,7 +261,7 @@ public:
 		// check if vectors point in exactly opposite directions
 		if (fabsf(dot - (-1.0f)) < 0.000001f)
 		{
-			return Quaternion::AngleAxis(M_PI, up);
+			return Quaternion::AngleAxis(PI, up);
 		}
 
 		// check if vectors point in exactly the same direction

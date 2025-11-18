@@ -1,6 +1,5 @@
 #pragma once
-
-#include <cmath>
+#include <math.h>
 
 class IVec3 {
 public:
@@ -12,7 +11,7 @@ public:
 
 	float magnitude() const
 	{
-		return sqrt(x * x + y * y + z * z);
+		return sqrtf(static_cast<float>(x * x + y * y + z * z));
 	}
 
 	int sqrMagnitude() const
@@ -28,7 +27,7 @@ public:
 	IVec3 normalized() const
 	{
 		float mag = magnitude();
-		return mag > 0 ? *this / mag : IVec3();
+		return mag > 0.0f ? *this / mag : IVec3();
 	}
 
 	IVec3 operator*(int scalar) const
@@ -39,6 +38,11 @@ public:
 	IVec3 operator/(int scalar) const
 	{
 		return IVec3(x / scalar, y / scalar, z / scalar);
+	}
+
+	IVec3 operator/(float scalar) const
+	{
+		return IVec3((int)(x / scalar), (int)(y / scalar), (int)(z / scalar));
 	}
 
 	IVec3 operator+(const IVec3& other) const
@@ -63,11 +67,6 @@ public:
 		x -= other.x;
 		y -= other.y;
 		z -= other.z;
-	}
-
-	static float Dot(const IVec3& a, const IVec3& b)
-	{
-		return a.x * b.x + a.y * b.y + a.z * b.z;
 	}
 };
 

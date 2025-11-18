@@ -25,7 +25,7 @@ namespace GlobalValues
 
 	namespace Debug
 	{
-		int CollisionCount = 0;
+		size_t CollisionCount = 0;
 		int DuplicateCount = 0;
 		std::unordered_set<uint64_t> Duplicates;
 	}

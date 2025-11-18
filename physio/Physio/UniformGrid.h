@@ -19,10 +19,10 @@ struct UniformGrid
 
 	IVec3 WorldToCell(const Vec3& worldPosition);
 	size_t CellToID(const IVec3& cellPosition);
-	Vec3 IDToCell(size_t ID);
+	IVec3 IDToCell(size_t ID);
 	bool InBounds(const IVec3& cellPosition);
 
-	Vec3 IndexToColor(int cellIndex);
+	Vec3 IndexToColor(size_t cellIndex);
 
 	void Clear();
 };

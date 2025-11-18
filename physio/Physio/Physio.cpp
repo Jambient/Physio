@@ -291,7 +291,7 @@ void Physio::Display()
             const Vec3& velocity = world->velocities[object];
 
             float t = velocity.magnitude() / 40.0f;
-            color = Vec3(0.1f + 0.9 * t, 0.1f + 0.9f * t, 1.0f);
+            color = Vec3(0.1f + 0.9f * t, 0.1f + 0.9f * t, 1.0f);
         }
 
         glPushMatrix();
@@ -411,7 +411,7 @@ void Physio::Motion(int x, int y)
         IVec3 currentMousePosition = IVec3(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y), 0);
         IVec3 mouseOffset = currentMousePosition - lockedMousePosition;
 
-        camera->OffsetRotation(Vec3(mouseOffset.y, -mouseOffset.x, 0.0f) * 0.01f);
+        camera->OffsetRotation(Vec3((float)mouseOffset.y, (float)(-mouseOffset.x), 0.0f) * 0.01f);
 
         // relock the cursor
         SetCursorPos(lockedMousePosition.x, lockedMousePosition.y);

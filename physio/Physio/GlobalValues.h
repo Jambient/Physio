@@ -46,7 +46,7 @@ namespace GlobalValues
 
 	namespace Debug
 	{
-		extern int CollisionCount;
+		extern size_t CollisionCount;
 		extern int DuplicateCount;
 		extern std::unordered_set<uint64_t> Duplicates;
 	}
