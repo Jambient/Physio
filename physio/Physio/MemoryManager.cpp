@@ -92,6 +92,8 @@ void MemoryManager::Destroy()
 
 void* MemoryManager::Allocate(size_t bytes)
 {
+	std::lock_guard<std::mutex> lock(m_mutex);
+
 	if (!m_alloc)
 	{
 		throw std::runtime_error("Memory Manager must be initialized before attempting to allocate memory");
@@ -149,6 +151,8 @@ void* MemoryManager::Allocate(size_t bytes)
 
 void MemoryManager::Deallocate(void* ptr)
 {
+	std::lock_guard<std::mutex> lock(m_mutex);
+
 	if (ptr == nullptr) return;
 	if (m_alloc == nullptr)
 	{

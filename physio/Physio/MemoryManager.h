@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include <thread>
+#include <mutex>
 
 #define CANARY_VALUE 0xDE
 
@@ -50,6 +52,7 @@ private:
 	char* m_alloc;
 	size_t m_regionSize;
 	Header* m_front;
+	std::mutex m_mutex;
 
 public:
 	static constexpr size_t DEFAULT_SIZE = 1024 * 1024 * 100;

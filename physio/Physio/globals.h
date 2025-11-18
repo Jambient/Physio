@@ -13,5 +13,5 @@
 
 typedef uint32_t Entity;
 
-void* operator new (size_t size);
-void operator delete (void* pMem);
+//void* operator new (size_t size);
+//void operator delete (void* pMem);

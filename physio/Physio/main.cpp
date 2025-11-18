@@ -7,6 +7,17 @@
 #include "imgui_impl_opengl2.h"
 #include "MemoryManager.h"
 
+//#include <memory_resource>
+//
+//class arena_allocator : public std::pmr::memory_resource
+//{
+//
+//};
+//
+//arena_allocator myArena;
+//std::pmr::vector<char> myVec = std::pmr::vector<char>{ &myArena };
+//std::queue<int, std::pmr::deque<int>>
+
 Physio* g_game;
 
 // the main function. 
