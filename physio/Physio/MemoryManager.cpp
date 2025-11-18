@@ -3,54 +3,67 @@
 #include <stdexcept>
 #include <string>
 #include <iostream>
-
-MemoryManager* MemoryManager::manager = nullptr;
-Header* MemoryManager::frontHeader = nullptr;
+#include <cstddef>
 
 MemoryManager::MemoryManager()
 {
+	m_alloc = nullptr;
+	m_front = nullptr;
+	m_regionSize = 0;
+
 	Init(DEFAULT_SIZE);
 }
 
-MemoryManager* MemoryManager::Get()
+Footer* MemoryManager::GetFooterFromHeader(Header* header)
 {
-	if (manager == nullptr)
-	{
-		void* pMem = malloc(sizeof(MemoryManager));
-		manager = new (pMem) MemoryManager();
-		std::atexit(&MemoryManager::Destroy);
-	}
-
-	return manager;
+	return (Footer*)((char*)header + sizeof(Header) + header->size);
 }
 
-void MemoryManager::Init(size_t totalAllocationBytes)
+void* MemoryManager::GetPayloadFromHeader(Header* header)
 {
-	size_t nRequestedBytes = totalAllocationBytes + sizeof(Header) + sizeof(Footer);
-	Header* pHeader = (Header*)malloc(nRequestedBytes);
-	if (pHeader == nullptr)
-	{
-		throw std::runtime_error("Memory Manager failed to allocate enough bytes");
-	}
+	return (char*)header + sizeof(Header);
+}
 
-	frontHeader = pHeader;
-	frontHeader->size = totalAllocationBytes;
-	frontHeader->isFree = true;
-	frontHeader->next = nullptr;
-	frontHeader->prev = nullptr;
+Header* MemoryManager::GetHeaderFromPayload(void* payload)
+{
+	return (Header*)((char*)payload - sizeof(Header));
+}
 
-	Footer* pFooter = (Footer*)((char*)pHeader + sizeof(Header) + totalAllocationBytes);
+bool MemoryManager::IsPointerInRegion(char* ptr) const
+{
+	return m_alloc && ptr >= m_alloc && ptr < (m_alloc + (ptrdiff_t)m_regionSize);
+}
+
+MemoryManager& MemoryManager::Get()
+{
+	static MemoryManager instance;
+	return instance;
+}
+
+bool MemoryManager::Init(size_t totalAllocationBytes)
+{
+	if (m_alloc) return false;
+
+	m_regionSize = totalAllocationBytes + sizeof(Header) + sizeof(Footer);
+	m_alloc = (char*)malloc(m_regionSize);
+
+	if (!m_alloc) return false;
+
+	m_front = (Header*)m_alloc;
+	m_front->size = totalAllocationBytes;
+	m_front->isFree = true;
+	m_front->next = nullptr;
+	m_front->prev = nullptr;
+
+	Footer* pFooter = GetFooterFromHeader(m_front);
 	pFooter->canary = CANARY_VALUE;
-}
 
-bool MemoryManager::HasInit()
-{
-	return frontHeader != nullptr;
+	return true;
 }
 
 void MemoryManager::Destroy()
 {
-	if (manager == nullptr) return;
+	/*if (manager == nullptr) return;
 
 	size_t usedSize = Get()->GetUsedSize();
 	if (usedSize > 0)
@@ -66,52 +79,66 @@ void MemoryManager::Destroy()
 	}
 
 	free(manager);
-	manager = nullptr;
+	manager = nullptr;*/
+
+	if (m_alloc)
+	{
+		free(m_alloc);
+		m_alloc = nullptr;
+		m_front = nullptr;
+		m_regionSize = 0;
+	}
 }
 
 void* MemoryManager::Allocate(size_t bytes)
 {
-	if (!HasInit())
+	if (!m_alloc)
 	{
 		throw std::runtime_error("Memory Manager must be initialized before attempting to allocate memory");
 	}
 
-	Header* current = frontHeader;
+	Header* current = m_front;
 
 	while (current != nullptr)
 	{
 		if (current->isFree && current->size >= bytes)
 		{
-			current->isFree = false;
-
 			// this block can hold the new memory
+			float remaining = current->size - bytes;
 
 			// check if it needs to be split
 			// splitting will only be done if there is space for a new allocation block (include metadata)
-			if (current->size - bytes > sizeof(Header) + sizeof(Footer))
+			if (remaining > sizeof(Header) + sizeof(Footer))
 			{
 				// we need to create a new footer and header
 				// then link up the current header and footer into these
-
-				Footer* pNewFooter = (Footer*)((char*)current + sizeof(Header) + bytes);
-				pNewFooter->canary = CANARY_VALUE;
-
-				Header* pNewHeader = (Header*)((char*)pNewFooter + sizeof(Footer));
-				pNewHeader->size = current->size - bytes - sizeof(Header) - sizeof(Footer);
-				pNewHeader->isFree = true;
-				pNewHeader->next = current->next;
-				pNewHeader->prev = current;
-
-				if (pNewHeader->next != nullptr)
-				{
-					pNewHeader->next->prev = pNewHeader;
-				}
-
-				current->next = pNewHeader;
 				current->size = bytes;
+				Footer* currentFooter = GetFooterFromHeader(current);
+				currentFooter->canary = CANARY_VALUE;
+
+				Header* newHeader = (Header*)((char*)currentFooter + sizeof(Footer));
+				newHeader->size = remaining - sizeof(Header) - sizeof(Footer);
+				newHeader->isFree = true;
+				newHeader->next = current->next;
+				newHeader->prev = current;
+
+				if (newHeader->next != nullptr)
+				{
+					newHeader->next->prev = newHeader;
+				}
+				current->next = newHeader;
+
+				Footer* newFooter = GetFooterFromHeader(newHeader);
+				newFooter->canary = CANARY_VALUE;
+			}
+			else
+			{
+				Footer* currentFooter = GetFooterFromHeader(current);
+				currentFooter->canary = CANARY_VALUE;
 			}
 
-			return (char*)current + sizeof(Header);
+			current->isFree = false;
+			return GetPayloadFromHeader(current);
 		}
 
 		current = current->next;
@@ -122,28 +149,57 @@ void* MemoryManager::Allocate(size_t bytes)
 
 void MemoryManager::Deallocate(void* ptr)
 {
-	if (!HasInit())
+	if (ptr == nullptr) return;
+	if (m_alloc == nullptr)
 	{
 		throw std::runtime_error("Memory Manager must be initialized before attempting to de-allocate memory");
 	}
 
-	if (ptr == nullptr)
+	Header* header = GetHeaderFromPayload(ptr);
+	if (!IsPointerInRegion((char*)header))
 	{
-		return;
+		throw std::runtime_error("Memory Manager cannot deallocate outside allocated region");
 	}
 
-	Header* pHeader = (Header*)((char*)ptr - sizeof(Header));
-	pHeader->isFree = true;
+	Footer* footer = GetFooterFromHeader(header);
+	if (footer->canary != CANARY_VALUE)
+	{
+		throw std::runtime_error("Something has gone horribly wrong. CANARY VALUE MISMATCH");
+	}
 
-	MergeBlock(pHeader);
+	header->isFree = true;
+	if (header->next && header->next->isFree)
+	{
+		Header* next = header->next;
+		// remove next from list
+		header->size += sizeof(Header) + sizeof(Footer) + next->size;
+		header->next = next->next;
+		if (header->next) header->next->prev = header;
+		// rewrite footer for the new bigger block below
+	}
+
+
+	// try to merge with prev
+	if (header->prev && header->prev->isFree)
+	{
+		Header* prev = header->prev;
+		prev->size += sizeof(Header) + sizeof(Footer) + header->size;
+		prev->next = header->next;
+		if (prev->next) prev->next->prev = prev;
+		// set h to prev to rewrite footer for the merged block
+		header = prev;
+	}
+
+	Footer* newFooter = GetFooterFromHeader(header);
+	newFooter->canary = CANARY_VALUE;
 }
 
 size_t MemoryManager::GetBlockCount()
 {
-	size_t count = 1;
-	Header* current = frontHeader;
+	size_t count = 0;
+	Header* current = m_front;
 
-	while (current->next != nullptr)
+	while (current != nullptr)
 	{
 		count++;
 		current = current->next;
@@ -154,7 +210,7 @@ size_t MemoryManager::GetBlockCount()
 
 void MemoryManager::PrintBlocks()
 {
-	Header* current = frontHeader;
+	Header* current = m_front;
 	int i = 0;
 
 	while (current != nullptr)
@@ -166,19 +222,19 @@ void MemoryManager::PrintBlocks()
 
 size_t MemoryManager::GetUsedSize()
 {
-	Header* current = frontHeader;
-	size_t size = 0;
+	Header* current = m_front;
+	size_t used = 0;
 
 	while (current != nullptr)
 	{
 		if (!current->isFree)
 		{
-			size += current->size;
+			used += current->size;
 		}
 		current = current->next;
 	}
 
-	return size;
+	return used;
 }
 
 void MemoryManager::MergeBlock(Header* header)

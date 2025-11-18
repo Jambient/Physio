@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-#define CANARY_VALUE 15
+#define CANARY_VALUE 0xDE
 
 struct Header
 {
@@ -22,12 +22,11 @@ public:
 	MemoryManager(MemoryManager& other) = delete;
 	void operator=(const MemoryManager&) = delete;
 
-	static MemoryManager* Get();
-	static void Destroy();
+	static MemoryManager& Get();
+	void Destroy();
 
 public:
-	void Init(size_t totalAllocationBytes);
-	bool HasInit();
+	bool Init(size_t totalAllocationBytes);
 
 	void* Allocate(size_t bytes);
 	void Deallocate(void* ptr);
@@ -39,12 +38,19 @@ public:
 private:
 	void MergeBlock(Header* header);
 
-protected:
+private:
 	MemoryManager();
 
-	static MemoryManager* manager;
-	static Header* frontHeader;
+	Footer* GetFooterFromHeader(Header* header);
+	void* GetPayloadFromHeader(Header* header);
+	Header* GetHeaderFromPayload(void* payload);
+	bool IsPointerInRegion(char* ptr) const;
+
+private:
+	char* m_alloc;
+	size_t m_regionSize;
+	Header* m_front;
 
 public:
-	static constexpr size_t DEFAULT_SIZE = 1024 * 1024 * 20;
+	static constexpr size_t DEFAULT_SIZE = 1024 * 1024 * 100;
 };

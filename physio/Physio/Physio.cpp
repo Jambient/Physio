@@ -9,6 +9,7 @@
 #include "imgui_impl_opengl2.h"
 #include "Profiler.h"
 #include "GlobalValues.h"
+#include "MemoryManager.h"
 
 #include <GL/glut.h>
 #include <GL/freeglut.h>
@@ -35,6 +36,7 @@ Physio::~Physio()
 
     delete world;
     delete camera;
+    MemoryManager::Get().Destroy();
 }
 
 void Physio::Update()
