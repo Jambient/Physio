@@ -162,6 +162,7 @@ void Physio::Display()
 
     MemoryTracker& memoryTracker = MemoryTracker::Get();
     ImGui::Begin("Memory Tracker");
+#ifdef MEMORY_TRACKING
     ImGui::Text("Allocations: %d", memoryTracker.GetAllocationCount());
     ImGui::Text("Total Size: %.2f KB", memoryTracker.GetAllocationSize() / 1024.0f);
     if (ImGui::Button("Walk the Heap"))
@@ -202,6 +203,9 @@ void Physio::Display()
         }
 
     }
+#else
+    ImGui::Text("Memory tracking is disabled");
+#endif
 
     ImGui::End();
 
