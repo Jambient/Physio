@@ -1,3 +1,4 @@
+#ifdef MEMORY_TRACKING
 #pragma once
 #include <mutex>
 #include <map>
@@ -39,8 +40,6 @@ public:
 	void CalculateTopAllocations();
 	void WalkTheHeap();
 
-	std::vector<std::pair<std::string, size_t>> sortedTotals;
-
 private:
 	MemoryTracker();
 	~MemoryTracker();
@@ -50,4 +49,4 @@ private:
 	int m_allocations;
 	size_t m_totalSize;
 };
-
+#endif

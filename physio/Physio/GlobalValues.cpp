@@ -35,4 +35,11 @@ namespace GlobalValues
 		Vec3 Min = Vec3(-10.0f, 0.0f, -30.0f);
 		Vec3 Max = Vec3(30.0f, 0.0f, 30.0f);
 	}
+
+#ifdef MEMORY_TRACKING
+	namespace MemoryTracking
+	{
+		std::vector<std::pair<std::string, size_t>> SortedAllocationTotals;
+	}
+#endif
 }

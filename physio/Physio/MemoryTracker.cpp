@@ -1,7 +1,9 @@
+#ifdef MEMORY_TRACKING
 #include "MemoryTracker.h"
 #include <iostream>
 #include <vector>
 #include <algorithm>
+#include "GlobalValues.h"
 
 MemoryTracker& MemoryTracker::Get()
 {
@@ -108,7 +110,7 @@ void MemoryTracker::CalculateTopAllocations()
 	std::sort(sortedFiles.begin(), sortedFiles.end(),
 		[](const auto& a, const auto& b) { return a.second > b.second; });
 
-	sortedTotals.swap(sortedFiles);
+	GlobalValues::MemoryTracking::SortedAllocationTotals.swap(sortedFiles);
 }
 
 void MemoryTracker::WalkTheHeap()
@@ -146,6 +148,7 @@ MemoryTracker::MemoryTracker()
 {
 	m_front = nullptr;
 	m_allocations = 0;
+	m_totalSize = 0;
 }
 
 MemoryTracker::~MemoryTracker()
@@ -157,3 +160,4 @@ MemoryTracker::~MemoryTracker()
 		std::cout << "===========================================\n" << std::endl;
 	}
 }
+#endif

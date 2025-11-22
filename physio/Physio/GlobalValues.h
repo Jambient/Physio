@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <unordered_set>
+#include <string>
 #include "Vec3.h"
 
 namespace GlobalValues
@@ -56,4 +57,11 @@ namespace GlobalValues
 		extern Vec3 Min;
 		extern Vec3 Max;
 	}
+
+#ifdef MEMORY_TRACKING
+	namespace MemoryTracking
+	{
+		extern std::vector<std::pair<std::string, size_t>> SortedAllocationTotals;
+	}
+#endif
 }

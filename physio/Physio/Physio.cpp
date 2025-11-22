@@ -159,10 +159,10 @@ void Physio::Display()
     ImGui::SliderFloat("Maximum Z", &GlobalValues::SceneBounds::Max.z, GlobalValues::SceneBounds::Min.z + 5.0f, 100.0f);
     ImGui::End();
 
-
-    MemoryTracker& memoryTracker = MemoryTracker::Get();
     ImGui::Begin("Memory Tracker");
 #ifdef MEMORY_TRACKING
+    MemoryTracker& memoryTracker = MemoryTracker::Get();
+
     ImGui::Text("Allocations: %d", memoryTracker.GetAllocationCount());
     ImGui::Text("Total Size: %.2f KB", memoryTracker.GetAllocationSize() / 1024.0f);
     if (ImGui::Button("Walk the Heap"))
@@ -182,9 +182,9 @@ void Physio::Display()
     {
         memoryTracker.CalculateTopAllocations();
     }
-    if (memoryTracker.sortedTotals.size() > 0)
+    if (GlobalValues::MemoryTracking::SortedAllocationTotals.size() > 0)
     {
-        size_t displayCount = std::min<size_t>(10, memoryTracker.sortedTotals.size());
+        size_t displayCount = std::min<size_t>(10, GlobalValues::MemoryTracking::SortedAllocationTotals.size());
 
         if (ImGui::BeginTable("TopFiles", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
         {
@@ -195,8 +195,8 @@ void Physio::Display()
             for (size_t i = 0; i < displayCount; i++)
             {
                 ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0); ImGui::Text("%s", memoryTracker.sortedTotals[i].first.c_str());
-                ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", memoryTracker.sortedTotals[i].second / 1024.0f);
+                ImGui::TableSetColumnIndex(0); ImGui::Text("%s", GlobalValues::MemoryTracking::SortedAllocationTotals[i].first.c_str());
+                ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", GlobalValues::MemoryTracking::SortedAllocationTotals[i].second / 1024.0f);
             }
 
             ImGui::EndTable();
@@ -204,7 +204,7 @@ void Physio::Display()
 
     }
 #else
-    ImGui::Text("Memory tracking is disabled");
+    ImGui::Text("Memory tracking is disabled in release builds");
 #endif
 
     ImGui::End();
