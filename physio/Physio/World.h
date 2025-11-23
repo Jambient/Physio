@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "UniformGrid.h"
 #include "ThreadPool.h"
+#include "ArenaResource.h"
 #include <queue>
 #include <thread>
 #include <mutex>
@@ -75,4 +76,6 @@ private:
 	std::mutex entityPairsMutex;
 
 	ThreadPool threadPool;
+
+	ArenaResource* arena;
 };

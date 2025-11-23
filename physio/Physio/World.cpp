@@ -28,11 +28,15 @@ World::World() : threadPool(20)
 
 	entityPairs.reserve(activeEntities.size());
 	cellRanges.reserve(entityPairs.size() / 2);
-}
 
+	static char arenaBuffer[1024 * 1024];
+	arena = new ArenaResource(arenaBuffer, sizeof(arenaBuffer));
+}
+ 
 World::~World()
 {
 	delete grid;
+	delete arena;
 }
 
 Entity World::CreateEntity(const Vec3& position, const Vec3& size, const Vec3& velocity, const Vec3& color, GeometryType geometry)
@@ -41,7 +45,7 @@ Entity World::CreateEntity(const Vec3& position, const Vec3& size, const Vec3& v
 	{
 		throw std::runtime_error("Unable to create any more entities");
 	}
-
+	 
 	Entity entity = availableIndexes.front();
 	availableIndexes.pop();
 
