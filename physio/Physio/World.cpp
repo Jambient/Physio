@@ -323,15 +323,27 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 	{
 		for (const CollisionManifold& collision : collisions)
 		{
-			Vec3 distance = positions[collision.entityA] - positions[collision.entityB];
-			Vec3 normal = collision.normal;
-			float penetration = (sizes[collision.entityA].x * 0.5f + sizes[collision.entityB].x * 0.5f) - distance.magnitude();
+			Entity e1 = collision.entityA;
+			Entity e2 = collision.entityB;
 
-			float newPenetration = (penetration - 0.01f) > 0.0f ? (penetration - 0.01f) : 0.0f;
-			Vec3 correction = normal * (newPenetration * GlobalValues::Physics::PositionCorrection / 2.0f);
+			Vec3 delta = positions[e1] - positions[e2];
+			float distance = delta.magnitude();
 
-			positions[collision.entityA] += correction * 0.5f;
-			positions[collision.entityB] -= correction * 0.5f;
+			float radiusA = sizes[e1].x * 0.5f;
+			float radiusB = sizes[e2].x * 0.5f;
+			float penetration = radiusA + radiusB - distance;
+
+			if (penetration <= 0.0f)
+			{
+				continue;
+			}
+
+			float correctedPenetration = std::max(penetration - 0.01f, 0.0f);
+
+			Vec3 correction = collision.normal * (correctedPenetration * GlobalValues::Physics::PositionCorrection);
+
+			positions[e1] += correction * 0.5f;
+			positions[e2] -= correction * 0.5f;
 		}
 	}
 }
