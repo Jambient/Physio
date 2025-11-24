@@ -42,6 +42,7 @@
     <ClCompile Include="World.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="ArenaAllocator.h" />
     <ClInclude Include="ArenaResource.h" />
     <ClInclude Include="Callbacks.h" />
     <ClInclude Include="Camera.h" />

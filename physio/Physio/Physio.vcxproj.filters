@@ -167,5 +167,8 @@
     <ClInclude Include="ArenaResource.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ArenaAllocator.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
