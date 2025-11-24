@@ -14,13 +14,13 @@ protected:
 	bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override;
 
 private:
-	bool contains(void* ptr) const noexcept;
-	static size_t alignUp(size_t ptr, size_t alignment);
+	bool contains(void* ptr) const;
 
 private:
-	char* m_buffer;
-	size_t m_bufferSize;
-	size_t m_offset;
+	void* m_buffer;
+	void* m_ptr;
+	size_t m_totalSize;
+	size_t m_sizeRemaining;
 	std::pmr::memory_resource* m_upstream;
 };
 
