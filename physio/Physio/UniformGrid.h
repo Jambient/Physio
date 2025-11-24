@@ -1,7 +1,7 @@
 #pragma once
 #include "Vec3.h"
 #include "IVec3.h"
-#include "globals.h"
+#include "Definitions.h"
 #include <vector>
 
 struct UniformGrid

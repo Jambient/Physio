@@ -1,6 +1,6 @@
 #pragma once
 #include "Vec3.h"
-#include "globals.h"
+#include "Definitions.h"
 #include "UniformGrid.h"
 #include "ThreadPool.h"
 #include "ArenaResource.h"

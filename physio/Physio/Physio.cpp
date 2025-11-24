@@ -5,7 +5,7 @@
 
 #include "Physio.h"
 #include "Callbacks.h"
-#include "globals.h"
+#include "Definitions.h"
 #include "World.h"
 #include "InputManager.h"
 #include "Camera.h"

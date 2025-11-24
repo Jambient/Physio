@@ -22,7 +22,6 @@
     <ClCompile Include="ArenaResource.cpp" />
     <ClCompile Include="Callbacks.cpp" />
     <ClCompile Include="Camera.cpp" />
-    <ClCompile Include="globals.cpp" />
     <ClCompile Include="GlobalValues.cpp" />
     <ClCompile Include="imgui\backends\imgui_impl_glut.cpp" />
     <ClCompile Include="imgui\backends\imgui_impl_opengl2.cpp" />
@@ -46,7 +45,7 @@
     <ClInclude Include="ArenaResource.h" />
     <ClInclude Include="Callbacks.h" />
     <ClInclude Include="Camera.h" />
-    <ClInclude Include="globals.h" />
+    <ClInclude Include="Definitions.h" />
     <ClInclude Include="GlobalValues.h" />
     <ClInclude Include="imgui\backends\imgui_impl_glut.h" />
     <ClInclude Include="imgui\backends\imgui_impl_opengl2.h" />
