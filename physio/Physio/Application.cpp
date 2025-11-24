@@ -3,7 +3,7 @@
 #include <chrono>
 #include <iostream>
 
-#include "Physio.h"
+#include "Application.h"
 #include "Callbacks.h"
 #include "Definitions.h"
 #include "World.h"
@@ -21,7 +21,7 @@
 using namespace std::chrono;
 GLuint sphereList = 0;
 
-Physio::Physio(int argc, char* argv[])
+Application::Application(int argc, char* argv[])
 {
 	InitGL(argc, argv);
 
@@ -32,7 +32,7 @@ Physio::Physio(int argc, char* argv[])
     applicationStartTime = steady_clock::now();
 }
 
-Physio::~Physio()
+Application::~Application()
 {
     //Profiler::Get()->WriteState("everything-20000.csv");
 
@@ -40,7 +40,7 @@ Physio::~Physio()
     delete camera;
 }
 
-void Physio::Update()
+void Application::Update()
 {
     //Profiler::Get().SaveState();
     Profiler::Get().Reset();
@@ -101,7 +101,7 @@ void DrawProfileNode(ProfileNode* node)
     }
 }
 
-void Physio::Display()
+void Application::Display()
 {
     PROFILE_START("Display");
 
@@ -334,7 +334,7 @@ void Physio::Display()
     //std::cout << "Rendering: " << frameMS << " ms\n";
 }
 
-void Physio::Idle()
+void Application::Idle()
 {
     PROFILE_START("Update");
     Update();
@@ -343,7 +343,7 @@ void Physio::Idle()
     glutPostRedisplay();
 }
 
-void Physio::KeyboardDown(unsigned char key, int x, int y)
+void Application::KeyboardDown(unsigned char key, int x, int y)
 {
     InputManager::OnKeyboardDown(key);
 
@@ -372,22 +372,22 @@ void Physio::KeyboardDown(unsigned char key, int x, int y)
     }
 }
 
-void Physio::KeyboardUp(unsigned char key, int x, int y)
+void Application::KeyboardUp(unsigned char key, int x, int y)
 {
     InputManager::OnKeyboardUp(key);
 }
 
-void Physio::KeyboardSpecialDown(int key, int x, int y)
+void Application::KeyboardSpecialDown(int key, int x, int y)
 {
     InputManager::OnKeyboardSpecialDown(key);
 }
 
-void Physio::KeyboardSpecialUp(int key, int x, int y)
+void Application::KeyboardSpecialUp(int key, int x, int y)
 {
     InputManager::OnKeyboardSpecialUp(key);
 }
 
-void Physio::Mouse(int button, int state, int x, int y)
+void Application::Mouse(int button, int state, int x, int y)
 {
     InputManager::OnMouseEvent(button, state);
 
@@ -407,7 +407,7 @@ void Physio::Mouse(int button, int state, int x, int y)
     }
 }
 
-void Physio::Motion(int x, int y)
+void Application::Motion(int x, int y)
 {
     // when the right mouse button is down, rotate the camera based on mouse movement
     if (InputManager::IsMouseButtonDown(GLUT_RIGHT_BUTTON))
@@ -422,7 +422,7 @@ void Physio::Motion(int x, int y)
     }
 }
 
-void Physio::InitGL(int argc, char* argv[])
+void Application::InitGL(int argc, char* argv[])
 {
 	Callbacks::Init(this);
 	glutInit(&argc, argv);
@@ -468,7 +468,7 @@ void Physio::InitGL(int argc, char* argv[])
     glEnable(GL_CULL_FACE);
 }
 
-void Physio::InitScene(int boxCount, int sphereCount)
+void Application::InitScene(int boxCount, int sphereCount)
 {
 	for (int i = 0; i < boxCount + sphereCount; i++)
     {
@@ -489,7 +489,7 @@ void Physio::InitScene(int boxCount, int sphereCount)
     }
 }
 
-void Physio::drawQuad(const Vec3& v1, const Vec3& v2, const Vec3& v3, const Vec3& v4)
+void Application::drawQuad(const Vec3& v1, const Vec3& v2, const Vec3& v3, const Vec3& v4)
 {
     glBegin(GL_QUADS);
     glVertex3f(v1.x, v1.y, v1.z);

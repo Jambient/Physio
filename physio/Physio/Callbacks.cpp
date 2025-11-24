@@ -1,5 +1,5 @@
 #include "Callbacks.h"
-#include "Physio.h"
+#include "Application.h"
 #include "GL/freeglut.h"
 #include "imgui.h"
 #include "imgui_impl_glut.h"
@@ -10,10 +10,10 @@ namespace Callbacks
 {
 	namespace
 	{
-		Physio* app = nullptr;
+		Application* app = nullptr;
 	}
 
-	void Init(Physio* _app)
+	void Init(Application* _app)
 	{
 		app = _app;
 	}

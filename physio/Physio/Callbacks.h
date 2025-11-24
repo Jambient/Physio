@@ -2,11 +2,11 @@
 #ifndef _CALLBACKS_H
 #define _CALLBACKS_H
 
-class Physio;
+class Application;
 
 namespace Callbacks
 {
-	void Init(Physio* _app);
+	void Init(Application* _app);
 
 	void Display();
 	void Idle();

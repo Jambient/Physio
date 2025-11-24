@@ -6,11 +6,11 @@ class Vec3;
 #include <chrono>
 #include "IVec3.h"
 
-class Physio
+class Application
 {
 public:
-	Physio(int argc, char* argv[]);
-	~Physio();
+	Application(int argc, char* argv[]);
+	~Application();
 
 	void Update();
 	void Display();

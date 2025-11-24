@@ -33,7 +33,7 @@
     <ClCompile Include="InputManager.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MemoryTracker.cpp" />
-    <ClCompile Include="Physio.cpp" />
+    <ClCompile Include="Application.cpp" />
     <ClCompile Include="Profiler.cpp" />
     <ClCompile Include="ThreadPool.cpp" />
     <ClCompile Include="TrackerOverrides.cpp" />
@@ -59,7 +59,7 @@
     <ClInclude Include="IVec3.h" />
     <ClInclude Include="TrackerMacros.h" />
     <ClInclude Include="MemoryTracker.h" />
-    <ClInclude Include="Physio.h" />
+    <ClInclude Include="Application.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="Quaternion.h" />
     <ClInclude Include="ThreadPool.h" />
