@@ -4,6 +4,7 @@
 #include "UniformGrid.h"
 #include "ThreadPool.h"
 #include "ArenaResource.h"
+#include "ArenaAllocator.h"
 #include <queue>
 #include <thread>
 #include <mutex>
@@ -27,6 +28,7 @@ struct CollisionManifold
 	Entity entityA;
 	Entity entityB;
 	Vec3 normal;
+	CollisionManifold* next;
 };
 
 class World
@@ -48,9 +50,9 @@ private:
 	void MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPairs);
 	void BuildCellRanges();
 	void IntegrateEntities(float deltaTime);
-	void BuildCollisions(std::vector<CollisionManifold>& collisions);
-	void IterateVelocities(std::vector<CollisionManifold>& collisions);
-	void IteratePositions(std::vector<CollisionManifold>& collisions);
+	void BuildCollisions(CollisionManifold* collisions);
+	void IterateVelocities(CollisionManifold* collisions);
+	void IteratePositions(CollisionManifold* collisions);
 
 	void SortEntityPairs();
 
@@ -77,5 +79,5 @@ private:
 
 	ThreadPool threadPool;
 
-	ArenaResource* arena;
+	ArenaAllocator* arena;
 };

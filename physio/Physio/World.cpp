@@ -29,8 +29,7 @@ World::World() : threadPool(20)
 	entityPairs.reserve(activeEntities.size());
 	cellRanges.reserve(entityPairs.size() / 2);
 
-	static char arenaBuffer[1024 * 1024];
-	arena = new ArenaResource(arenaBuffer, sizeof(arenaBuffer));
+	arena = new ArenaAllocator(MAX_OBJECTS * sizeof(CollisionManifold));
 }
  
 World::~World()
@@ -124,7 +123,9 @@ void World::Update(float deltaTime)
 	PROFILE_END(); // Build Grid
 
 	PROFILE_START("Build Collisions");
-	std::vector<CollisionManifold> collisions;
+	//std::vector<CollisionManifold> collisions;
+	CollisionManifold* collisions = nullptr;
+	arena->Reset();
 	BuildCollisions(collisions);
 	PROFILE_END(); // Build Collisions
 
@@ -256,7 +257,7 @@ void World::IntegrateEntities(float deltaTime)
 	}
 }
 
-void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
+void World::BuildCollisions(CollisionManifold* collisions)
 {
 	const size_t numThreads = GlobalValues::Physics::BuildCollisionsThreads;
 	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
@@ -284,22 +285,33 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 		totalCollisions += vec.size();
 
 	GlobalValues::Debug::CollisionCount = totalCollisions;
-	collisions.reserve(totalCollisions);
 
-	for (auto& vec : threadCollisions)
-		std::move(vec.begin(), vec.end(), std::back_inserter(collisions));
+	for (const auto& vec : threadCollisions)
+	{
+		for (const CollisionManifold& manifold : vec)
+		{
+			void* ptr = arena->Allocate(sizeof(CollisionManifold), alignof(CollisionManifold));
+			CollisionManifold* manifoldPtr = new (ptr) CollisionManifold();
+			memcpy(manifoldPtr, &manifold, sizeof(CollisionManifold));
+
+			manifoldPtr->next = collisions;
+			collisions = manifoldPtr;
+		}
+	}
 }
 
-void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
+void World::IterateVelocities(CollisionManifold* collisions)
 {
 	for (int i = 0; i < GlobalValues::Physics::VelocityIterations; ++i)
 	{
-		for (const CollisionManifold& collision : collisions)
+		CollisionManifold* current = collisions;
+
+		while (current != nullptr)
 		{
-			Vec3 relativeVelocity = velocities[collision.entityA] - velocities[collision.entityB];
+			Vec3 relativeVelocity = velocities[current->entityA] - velocities[current->entityB];
 
 			// Compute the relative velocity along the normal
-			float impulse = Vec3::Dot(relativeVelocity, collision.normal);
+			float impulse = Vec3::Dot(relativeVelocity, current->normal);
 
 			// Ignore collision if objects are moving away from each other
 			if (impulse > 0.0f) {
@@ -311,20 +323,24 @@ void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 			float dampening = 0.9f; // Dampening factor (0.9 = 10% energy reduction)
 			float j = -(1.0f + e) * impulse * dampening;
 
-			velocities[collision.entityA] += collision.normal * j;
-			velocities[collision.entityB] -= collision.normal * j;
+			velocities[current->entityA] += current->normal * j;
+			velocities[current->entityB] -= current->normal * j;
+
+			current = current->next;
 		}
 	}
 }
 
-void World::IteratePositions(std::vector<CollisionManifold>& collisions)
+void World::IteratePositions(CollisionManifold* collisions)
 {
 	for (int i = 0; i < GlobalValues::Physics::PositionIterations; ++i)
 	{
-		for (const CollisionManifold& collision : collisions)
+		CollisionManifold* current = collisions;
+
+		while (current != nullptr)
 		{
-			Entity e1 = collision.entityA;
-			Entity e2 = collision.entityB;
+			Entity e1 = current->entityA;
+			Entity e2 = current->entityB;
 
 			Vec3 delta = positions[e1] - positions[e2];
 			float distance = delta.magnitude();
@@ -340,10 +356,12 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 
 			float correctedPenetration = std::max(penetration - 0.01f, 0.0f);
 
-			Vec3 correction = collision.normal * (correctedPenetration * GlobalValues::Physics::PositionCorrection);
+			Vec3 correction = current->normal * (correctedPenetration * GlobalValues::Physics::PositionCorrection);
 
 			positions[e1] += correction * 0.5f;
 			positions[e2] -= correction * 0.5f;
+
+			current = current->next;
 		}
 	}
 }
