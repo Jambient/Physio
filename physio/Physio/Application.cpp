@@ -25,7 +25,7 @@ Application::Application(int argc, char* argv[])
 	InitGL(argc, argv);
 
 	world = new World();
-	InitScene(MAX_OBJECTS / 2, MAX_OBJECTS / 2);
+	InitScene(MAX_OBJECTS);
 
     camera = new Camera(Vec3(10.0f, 10.0f, 50.0f), Vec3(0.0f, 180.0f, 0.0f));
     applicationStartTime = steady_clock::now();
@@ -102,22 +102,6 @@ void Application::KeyboardDown(unsigned char key, int x, int y)
         for (Entity entity : world->activeEntities)
         {
             world->velocities[entity].y += 10.0f;
-        }
-    }
-    
-    if (key == 'y')
-    {
-        for (Entity entity : world->activeEntities)
-        {
-            world->velocities[entity].z += 10.0f;
-        }
-    }
-
-    if (key == 'u')
-    {
-        for (Entity entity : world->activeEntities)
-        {
-            world->velocities[entity].x -= 10.0f;
         }
     }
 }
@@ -218,24 +202,20 @@ void Application::InitGL(int argc, char* argv[])
     glEnable(GL_CULL_FACE);
 }
 
-void Application::InitScene(int boxCount, int sphereCount)
+void Application::InitScene(int sphereCount)
 {
-	for (int i = 0; i < boxCount + sphereCount; i++)
+	for (int i = 0; i < sphereCount; i++)
     {
         Vec3 position = Vec3(
             RAND_RANGE(-5.0f, 25.0f),
             RAND_RANGE(5.0f, 15.0f),
             RAND_RANGE(-5.0f, 25.0f)
         );
-        //Vec3 size = Vec3(RAND_RANGE(1.0f, 3.0f));
-        Vec3 size = Vec3(1.0f);
+        float radius = 0.5f;
         Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
-        //Vec3 color = Vec3(RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f), RAND_RANGE(0.0f, 1.0f));
         Vec3 color = Vec3(0.1f, 0.1f, 1.0f);
-        //GeometryType geometry = (i < boxCount) ? GeometryType::BOX : GeometryType::SPHERE;
-        GeometryType geometry = GeometryType::SPHERE;
 
-        world->CreateEntity(position, size, velocity, color, geometry);
+        world->CreateEntity(position, radius, velocity, color);
     }
 }
 
@@ -282,14 +262,66 @@ void Application::DrawUI()
 
     ImGui::Begin("Debug Values");
     ImGui::Text("Collision Count: %d", GlobalValues::Debug::CollisionCount);
-    ImGui::Text("Duplicate Count: %d", GlobalValues::Debug::DuplicateCount);
     ImGui::End();
 
     ImGui::Begin("Scene");
-    ImGui::SliderFloat("Minimum X", &GlobalValues::SceneBounds::Min.x, -100.0f, GlobalValues::SceneBounds::Max.x - 5.0f);
-    ImGui::SliderFloat("Minimum Z", &GlobalValues::SceneBounds::Min.z, -100.0f, GlobalValues::SceneBounds::Max.z - 5.0f);
-    ImGui::SliderFloat("Maximum X", &GlobalValues::SceneBounds::Max.x, GlobalValues::SceneBounds::Min.x + 5.0f, 100.0f);
-    ImGui::SliderFloat("Maximum Z", &GlobalValues::SceneBounds::Max.z, GlobalValues::SceneBounds::Min.z + 5.0f, 100.0f);
+    ImGui::SliderFloat("Minimum X", &GlobalValues::SceneBounds::Min.x, -100.0f, GlobalValues::SceneBounds::Max.x - 5.0f, "%.1f");
+    ImGui::SliderFloat("Minimum Z", &GlobalValues::SceneBounds::Min.z, -100.0f, GlobalValues::SceneBounds::Max.z - 5.0f, "%.1f");
+    ImGui::SliderFloat("Maximum X", &GlobalValues::SceneBounds::Max.x, GlobalValues::SceneBounds::Min.x + 5.0f, 100.0f, "%.1f");
+    ImGui::SliderFloat("Maximum Z", &GlobalValues::SceneBounds::Max.z, GlobalValues::SceneBounds::Min.z + 5.0f, 100.0f, "%.1f");
+
+    if (ImGui::Button("Reset"))
+    {
+        world->DeleteAllEntities();
+        InitScene(MAX_OBJECTS);
+    }
+
+    ImGui::Text("Push Objects");
+    if (ImGui::Button("Push Left"))
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].x -= 10.0f;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Push Right"))
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].x += 10.0f;
+        }
+    }
+    if (ImGui::Button("Push Forward"))
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].z += 10.0f;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Push Back"))
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].z -= 10.0f;
+        }
+    }
+    if (ImGui::Button("Push Up"))
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].y += 10.0f;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Push Down"))
+    {
+        for (Entity entity : world->activeEntities)
+        {
+            world->velocities[entity].y -= 10.0f;
+        }
+    }
     ImGui::End();
 
     ImGui::Begin("Memory Tracker");
@@ -393,47 +425,30 @@ void Application::DrawObjects()
     for (Entity object : world->activeEntities)
     {
         const Vec3& position = world->positions[object];
-        //const Vec3& color = world->colors[object];
-        const Vec3& size = world->sizes[object];
-        const GeometryType geometry = world->geometries[object];
+        const float diameter = world->radii[object] * 2.0f;
+        const Vec3& color = world->colors[object];
 
-        //if (color.x == 1.0f) continue;
-
-        Vec3 color;
+        Vec3 finalColor;
         if (GlobalValues::Rendering::GridCellColouring)
         {
             size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
-            color = world->grid->IndexToColor(cellIndex);
+            finalColor = world->grid->IndexToColor(cellIndex);
         }
         else
         {
             const Vec3& velocity = world->velocities[object];
 
-            float t = velocity.magnitude() / 40.0f;
-            color = Vec3(0.1f + 0.9f * t, 0.1f + 0.9f * t, 1.0f);
+            float t = velocity.sqrMagnitude() / 1600.0f;
+            finalColor = color + (Vec3(1.0f) - color) * t;
         }
 
         glPushMatrix();
         glTranslatef(position.x, position.y, position.z);
-        GLfloat diffuseMaterial[] = { color.x, color.y, color.z, 1.0f };
+        GLfloat diffuseMaterial[] = { finalColor.x, finalColor.y, finalColor.z, 1.0f };
         glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
-        glScalef(size.x, size.y, size.z);
+        glScalef(diameter, diameter, diameter);
         glRotatef(-90, 1, 0, 0);
-
         glCallList(glutSphereList);
-
-        /*switch (geometry)
-        {
-        case GeometryType::BOX:
-            glutSolidCube(1.0);
-            break;
-        case GeometryType::SPHERE:
-            glutSolidSphere(size.x * 0.5f, 5, 5);
-            break;
-        default:
-            break;
-        }*/
-
         glPopMatrix();
     }
 }

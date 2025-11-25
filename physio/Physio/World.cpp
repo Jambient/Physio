@@ -28,18 +28,14 @@ World::World() : threadPool(20)
 
 	entityPairs.reserve(activeEntities.size());
 	cellRanges.reserve(entityPairs.size() / 2);
-
-	static char arenaBuffer[1024 * 1024];
-	arena = new ArenaResource(arenaBuffer, sizeof(arenaBuffer));
 }
  
 World::~World()
 {
 	delete grid;
-	delete arena;
 }
 
-Entity World::CreateEntity(const Vec3& position, const Vec3& size, const Vec3& velocity, const Vec3& color, GeometryType geometry)
+Entity World::CreateEntity(const Vec3& position, float radius, const Vec3& velocity, const Vec3& color)
 {
 	if (availableIndexes.empty())
 	{
@@ -50,20 +46,37 @@ Entity World::CreateEntity(const Vec3& position, const Vec3& size, const Vec3& v
 	availableIndexes.pop();
 
 	positions[entity] = position;
-	sizes[entity] = size;
+	radii[entity] = radius;
 	velocities[entity] = velocity;
 	colors[entity] = color;
-	geometries[entity] = geometry;
 
 	activeEntities.push_back(entity);
 
 	return entity;
 }
 
+void World::DeleteEntity(Entity entity)
+{
+	activeEntities.erase(std::remove(activeEntities.begin(), activeEntities.end(), entity), activeEntities.end());
+	availableIndexes.push(entity);
+}
+
+void World::DeleteAllEntities()
+{
+	activeEntities.clear();
+	std::queue<Entity> empty;
+	std::swap(availableIndexes, empty);
+
+	for (Entity index = 0; index < MAX_OBJECTS; index++)
+	{
+		availableIndexes.push(index);
+	}
+}
+
 inline bool World::CheckCollision(Entity e1, Entity e2) noexcept
 {
 	Vec3 d = positions[e1] - positions[e2];
-	float r = 0.5f * (sizes[e1].x + sizes[e2].x);
+	float r = radii[e1] + radii[e2];
 	return Vec3::Dot(d, d) < r * r;
 }
 
@@ -78,37 +91,6 @@ void World::BuildGrid()
 	PROFILE_START("Sort Pairs");
 	BuildCellRanges();
 	PROFILE_END(); // Sort Pairs
-}
-
-uint64_t makePairKey(Entity a, Entity b)
-{
-	Entity minId = std::min(a, b);
-	Entity maxId = std::max(a, b);
-	return (static_cast<uint64_t>(minId) << 32) | maxId;
-}
-
-int countDuplicateCollisions(const std::vector<CollisionManifold>& collisions)
-{
-	std::unordered_set<uint64_t> set;
-	GlobalValues::Debug::Duplicates.clear();
-	int duplicates = 0;
-
-	for (const auto& manifold : collisions)
-	{
-		uint64_t key = makePairKey(manifold.entityA, manifold.entityB);
-
-		if (set.find(key) != set.end())
-		{
-			duplicates++;
-			GlobalValues::Debug::Duplicates.insert(key);
-		}
-		else
-		{
-			set.insert(key);
-		}
-	}
-
-	return duplicates;
 }
 
 void World::Update(float deltaTime)
@@ -127,10 +109,6 @@ void World::Update(float deltaTime)
 	std::vector<CollisionManifold> collisions;
 	BuildCollisions(collisions);
 	PROFILE_END(); // Build Collisions
-
-	PROFILE_START("Count Duplicate");
-	//GlobalValues::Debug::DuplicateCount = countDuplicateCollisions(collisions);
-	PROFILE_END();
 
 	PROFILE_START("Iterate Velocities");
 	IterateVelocities(collisions);
@@ -221,15 +199,14 @@ void World::IntegrateEntities(float deltaTime)
 		velocities[object].y += GlobalValues::Physics::Gravity * deltaTime;
 		positions[object] += velocities[object] * deltaTime;
 
-		if (positions[object].y - sizes[object].y / 2.0f < floorY)
+		if (positions[object].y - radii[object] < floorY)
 		{
-			positions[object].y = floorY + sizes[object].y / 2.0f;
+			positions[object].y = floorY + radii[object];
 			velocities[object].y = -velocities[object].y * dampening;
 		}
 
-		Vec3 halfSize = sizes[object] * 0.5f;
-		float minXBound = GlobalValues::SceneBounds::Min.x + halfSize.x;
-		float maxXBound = GlobalValues::SceneBounds::Max.x - halfSize.x;
+		float minXBound = GlobalValues::SceneBounds::Min.x + radii[object];
+		float maxXBound = GlobalValues::SceneBounds::Max.x - radii[object];
 		if (positions[object].x < minXBound)
 		{
 			positions[object].x = minXBound;
@@ -241,8 +218,8 @@ void World::IntegrateEntities(float deltaTime)
 			velocities[object].x = -velocities[object].x * dampening;
 		}
 
-		float minZBound = GlobalValues::SceneBounds::Min.z + halfSize.z;
-		float maxZBound = GlobalValues::SceneBounds::Max.z - halfSize.z;
+		float minZBound = GlobalValues::SceneBounds::Min.z + radii[object];
+		float maxZBound = GlobalValues::SceneBounds::Max.z - radii[object];
 		if (positions[object].z < minZBound)
 		{
 			positions[object].z = minZBound;
@@ -307,9 +284,7 @@ void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 			}
 
 			// Compute the collision impulse scalar
-			float e = 0.1f; // Coefficient of restitution (0 = inelastic, 1 = elastic)
-			float dampening = 0.9f; // Dampening factor (0.9 = 10% energy reduction)
-			float j = -(1.0f + e) * impulse * dampening;
+			float j = -(1.0f + GlobalValues::Physics::Restitution) * impulse * GlobalValues::Physics::Dampening;
 
 			velocities[collision.entityA] += collision.normal * j;
 			velocities[collision.entityB] -= collision.normal * j;
@@ -329,9 +304,7 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 			Vec3 delta = positions[e1] - positions[e2];
 			float distance = delta.magnitude();
 
-			float radiusA = sizes[e1].x * 0.5f;
-			float radiusB = sizes[e2].x * 0.5f;
-			float penetration = radiusA + radiusB - distance;
+			float penetration = radii[e1] + radii[e2] - distance;
 
 			if (penetration <= 0.0f)
 			{
@@ -385,7 +358,7 @@ void World::ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex,
 	{
 		Entity object = activeEntities[i];
 		const Vec3& position = positions[object];
-		const Vec3& halfSize = sizes[object] * 0.5f;
+		const Vec3& halfSize = Vec3(radii[object], radii[object], radii[object]);
 
 		const IVec3 minCell = grid->WorldToCell(position - halfSize);
 		const IVec3 maxCell = grid->WorldToCell(position + halfSize);

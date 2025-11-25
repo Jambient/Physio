@@ -10,8 +10,6 @@ struct UniformGrid
 	Vec3 m_worldSize;
 	IVec3 m_resolution;
 	float m_cellSize;
-	/*std::vector<std::vector<Entity>> bins;
-	std::vector<size_t> activeCells;*/
 
 	UniformGrid(const Vec3& minPos, const Vec3& maxPos, float cellSize);
 	void SetMinMax(const Vec3& minPos, const Vec3& maxPos);
@@ -23,7 +21,5 @@ struct UniformGrid
 	bool InBounds(const IVec3& cellPosition);
 
 	Vec3 IndexToColor(size_t cellIndex);
-
-	void Clear();
 };
 

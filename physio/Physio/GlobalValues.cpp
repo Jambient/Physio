@@ -26,8 +26,6 @@ namespace GlobalValues
 	namespace Debug
 	{
 		size_t CollisionCount = 0;
-		int DuplicateCount = 0;
-		std::unordered_set<uint64_t> Duplicates;
 	}
 
 	namespace SceneBounds

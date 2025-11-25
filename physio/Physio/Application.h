@@ -27,7 +27,7 @@ public:
 
 private:
 	void InitGL(int argc, char* argv[]);
-	void InitScene(int boxCount, int sphereCount);
+	void InitScene(int sphereCount);
 
 	void DrawUI();
 	void DrawWalls();
