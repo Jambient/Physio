@@ -1,6 +1,7 @@
 #pragma once
 #include "Vec3.h"
 #include "Definitions.h"
+#include "PhysicsConfig.h"
 #include "UniformGrid.h"
 #include "ThreadPool.h"
 #include "ArenaResource.h"
@@ -32,7 +33,7 @@ struct CollisionManifold
 class World
 {
 public:
-	World();
+	World(const PhysicsConfig& physicsConfig = PhysicsConfig());
 	~World();
 
 	Entity CreateEntity(const Vec3& position, float radius, const Vec3& velocity, const Vec3& color);
@@ -60,6 +61,11 @@ private:
 	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions);
 
 public:
+	PhysicsConfig config;
+
+	// The number of collisions found in the last update
+	size_t lastCollisionCount = 0;
+
 	Vec3 positions[MAX_OBJECTS];
 	float radii[MAX_OBJECTS];
 	Vec3 velocities[MAX_OBJECTS];

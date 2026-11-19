@@ -5,29 +5,37 @@
 #include <map>
 #include <vector>
 
-using namespace std::chrono;
-
 class ProfileNode
 {
 public:
-	ProfileNode(std::string name, ProfileNode* parent = nullptr);
+	ProfileNode(std::string name, ProfileNode* parent, size_t index);
 
 	void Start();
 	void End();
+
+	// clears the time measured so far this frame
 	void Reset();
 
+	// stores this frame's time as the last completed frame
+	void FinishFrame();
+
 	ProfileNode* GetParent() const { return m_parent; }
-	std::string GetName() const { return m_name; }
-	double GetTotalTime() const { return m_totalTime; }
+	const std::string& GetName() const { return m_name; }
+	size_t GetIndex() const { return m_index; }
+
+	// the time from the last completed frame, so it is never partway through being measured
+	double GetTime() const { return m_lastFrameTime; }
 
 public:
 	std::map<std::string, std::unique_ptr<ProfileNode>> children;
 
 private:
 	std::string m_name;
-	double m_totalTime;
 	ProfileNode* m_parent;
-	high_resolution_clock::time_point m_startTime;
+	size_t m_index;
+	double m_currentTime;
+	double m_lastFrameTime;
+	std::chrono::steady_clock::time_point m_startTime;
 };
 
 class Profiler
@@ -38,11 +46,23 @@ public:
 
 	static Profiler& Get();
 
+	void BeginFrame();
+	void EndFrame();
+
 	void Start(const std::string& name);
 	void End();
-	void SaveState();
-	void WriteState(std::string fileName);
-	void Reset();
+
+	// removes every node and recorded frame
+	void Clear();
+
+	// recording mode writes all recorded data to a csv
+	void SetRecording(bool recording);
+	bool IsRecording() const { return m_recording; }
+	const std::vector<std::vector<double>>& GetRecordedFrames() const { return m_recordedFrames; }
+
+	// the full path of each node
+	std::vector<std::string> GetNodePaths() const;
+	bool WriteCSV(const std::string& fileName) const;
 
 	ProfileNode* GetRoot() const { return m_root.get(); }
 
@@ -52,9 +72,23 @@ private:
 private:
 	std::unique_ptr<ProfileNode> m_root;
 	ProfileNode* m_current = nullptr;
-	std::vector<std::vector<double>> m_states;
-	std::vector<std::string> m_headers;
+	std::vector<ProfileNode*> m_nodes;
+	bool m_frameOpen = false;
+	bool m_recording = false;
+	std::vector<std::vector<double>> m_recordedFrames;
 };
 
-#define PROFILE_START(name) Profiler::Get().Start(name)
-#define PROFILE_END() Profiler::Get().End()
+// raii profiling so that it marks the end time once it goes out of scope
+class ProfileScope
+{
+public:
+	ProfileScope(const std::string& name) { Profiler::Get().Start(name); }
+	~ProfileScope() { Profiler::Get().End(); }
+
+	ProfileScope(const ProfileScope&) = delete;
+	ProfileScope& operator=(const ProfileScope&) = delete;
+};
+
+#define PROFILE_CONCAT_INNER(a, b) a##b
+#define PROFILE_CONCAT(a, b) PROFILE_CONCAT_INNER(a, b)
+#define PROFILE_SCOPE(name) ProfileScope PROFILE_CONCAT(profileScope, __LINE__)(name)

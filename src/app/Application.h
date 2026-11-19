@@ -27,7 +27,7 @@ public:
 
 private:
 	void InitGL(int argc, char* argv[]);
-	void InitScene(int sphereCount);
+	void InitScene();
 
 	void DrawUI();
 	void DrawWalls();
@@ -39,6 +39,18 @@ private:
 private:
 	World* world;
 	Camera* camera;
+
+	bool gridCellColouring = false;
+	bool showWalls = false;
+
+	int sphereCount = 10000;
+	int seed = 1;
+	
+	static constexpr float fixedTimeStep = 1.0f / 60.0f;
+	static constexpr int maxStepsPerFrame = 4;
+	float timeAccumulator = 0.0f;
+	int lastFrameStepCount = 0;
+	std::chrono::steady_clock::time_point lastUpdateTime;
 
 	IVec3 lockedMousePosition;
 	std::chrono::high_resolution_clock::time_point applicationStartTime;

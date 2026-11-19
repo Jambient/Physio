@@ -3,7 +3,6 @@
 #include <iostream>
 #include <vector>
 #include <algorithm>
-#include "GlobalValues.h"
 
 MemoryTracker& MemoryTracker::Get()
 {
@@ -110,7 +109,7 @@ void MemoryTracker::CalculateTopAllocations()
 	std::sort(sortedFiles.begin(), sortedFiles.end(),
 		[](const auto& a, const auto& b) { return a.second > b.second; });
 
-	GlobalValues::MemoryTracking::SortedAllocationTotals.swap(sortedFiles);
+	m_topAllocations.swap(sortedFiles);
 }
 
 void MemoryTracker::WalkTheHeap()

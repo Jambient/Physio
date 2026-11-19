@@ -4,7 +4,6 @@
 #include <unordered_set>
 #include <concurrent_vector.h>
 #include "Profiler.h"
-#include "GlobalValues.h"
 
 #include "TrackerMacros.h"
 
@@ -14,7 +13,7 @@ struct
 }
 entityPairLess;
 
-World::World() : threadPool(20)
+World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig), threadPool(20)
 {
 	for (Entity index = 0; index < MAX_OBJECTS; index++)
 	{
@@ -22,9 +21,9 @@ World::World() : threadPool(20)
 	}
 	activeEntities.reserve(MAX_OBJECTS);
 
-	Vec3 minPos = Vec3(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
-	Vec3 maxPos = Vec3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
-	grid = new UniformGrid(minPos, maxPos, 4.0f);
+	Vec3 minPos = Vec3(config.boundsMin.x, 0.0f, config.boundsMin.z);
+	Vec3 maxPos = Vec3(config.boundsMax.x, 50.0f, config.boundsMax.z);
+	grid = new UniformGrid(minPos, maxPos, config.gridSize);
 
 	entityPairs.reserve(activeEntities.size());
 	cellRanges.reserve(entityPairs.size() / 2);
@@ -82,52 +81,40 @@ inline bool World::CheckCollision(Entity e1, Entity e2) noexcept
 
 void World::BuildGrid()
 {
-	PROFILE_START("Process Chunks");
+	PROFILE_SCOPE("Build Grid");
+
 	ProcessAllChunks();
-	PROFILE_END(); // Process Chunks
 
 	if (entityPairs.empty()) return;
 
-	PROFILE_START("Sort Pairs");
 	BuildCellRanges();
-	PROFILE_END(); // Sort Pairs
 }
 
 void World::Update(float deltaTime)
 {
-	Vec3 minPos = Vec3(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
-	Vec3 maxPos = Vec3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
+	Vec3 minPos = Vec3(config.boundsMin.x, 0.0f, config.boundsMin.z);
+	Vec3 maxPos = Vec3(config.boundsMax.x, 50.0f, config.boundsMax.z);
 
 	grid->SetMinMax(minPos, maxPos);
-	grid->SetCellSize(GlobalValues::Physics::GridSize);
+	grid->SetCellSize(config.gridSize);
 
-	PROFILE_START("Build Grid");
 	BuildGrid();
-	PROFILE_END(); // Build Grid
 
-	PROFILE_START("Build Collisions");
 	std::vector<CollisionManifold> collisions;
 	BuildCollisions(collisions);
-	PROFILE_END(); // Build Collisions
 
-	PROFILE_START("Iterate Velocities");
 	IterateVelocities(collisions);
-	PROFILE_END(); // Iterate Velocities
-
-	PROFILE_START("Iterate Positions");
 	IteratePositions(collisions);
-	PROFILE_END(); // Iterate Positions
-
-	PROFILE_START("Integrate Entities");
 	IntegrateEntities(deltaTime);
-	PROFILE_END(); // Intergrate Entities
 }
 
 void World::ProcessAllChunks()
 {
+	PROFILE_SCOPE("Process Chunks");
+
 	entityPairs.clear();
 
-	const size_t numThreads = GlobalValues::Physics::ProcessChunksThreads;
+	const size_t numThreads = config.processChunksThreads;
 	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
 
 	const size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
@@ -164,6 +151,8 @@ void World::MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPa
 
 void World::BuildCellRanges()
 {
+	PROFILE_SCOPE("Sort Pairs");
+
 	SortEntityPairs();
 
 	cellRanges.clear();
@@ -191,12 +180,14 @@ void World::BuildCellRanges()
 
 void World::IntegrateEntities(float deltaTime)
 {
+	PROFILE_SCOPE("Integrate Entities");
+
 	const float floorY = 0.0f;
 	const float dampening = 0.7f;
 
 	for (Entity object : activeEntities)
 	{
-		velocities[object].y += GlobalValues::Physics::Gravity * deltaTime;
+		velocities[object].y += config.gravity * deltaTime;
 		positions[object] += velocities[object] * deltaTime;
 
 		if (positions[object].y - radii[object] < floorY)
@@ -205,8 +196,8 @@ void World::IntegrateEntities(float deltaTime)
 			velocities[object].y = -velocities[object].y * dampening;
 		}
 
-		float minXBound = GlobalValues::SceneBounds::Min.x + radii[object];
-		float maxXBound = GlobalValues::SceneBounds::Max.x - radii[object];
+		float minXBound = config.boundsMin.x + radii[object];
+		float maxXBound = config.boundsMax.x - radii[object];
 		if (positions[object].x < minXBound)
 		{
 			positions[object].x = minXBound;
@@ -218,8 +209,8 @@ void World::IntegrateEntities(float deltaTime)
 			velocities[object].x = -velocities[object].x * dampening;
 		}
 
-		float minZBound = GlobalValues::SceneBounds::Min.z + radii[object];
-		float maxZBound = GlobalValues::SceneBounds::Max.z - radii[object];
+		float minZBound = config.boundsMin.z + radii[object];
+		float maxZBound = config.boundsMax.z - radii[object];
 		if (positions[object].z < minZBound)
 		{
 			positions[object].z = minZBound;
@@ -235,7 +226,9 @@ void World::IntegrateEntities(float deltaTime)
 
 void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 {
-	const size_t numThreads = GlobalValues::Physics::BuildCollisionsThreads;
+	PROFILE_SCOPE("Build Collisions");
+
+	const size_t numThreads = config.buildCollisionsThreads;
 	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
 
 	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
@@ -260,7 +253,7 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 	for (auto& vec : threadCollisions)
 		totalCollisions += vec.size();
 
-	GlobalValues::Debug::CollisionCount = totalCollisions;
+	lastCollisionCount = totalCollisions;
 	collisions.reserve(totalCollisions);
 
 	for (auto& vec : threadCollisions)
@@ -269,7 +262,9 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 
 void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 {
-	for (int i = 0; i < GlobalValues::Physics::VelocityIterations; ++i)
+	PROFILE_SCOPE("Iterate Velocities");
+
+	for (int i = 0; i < config.velocityIterations; ++i)
 	{
 		for (const CollisionManifold& collision : collisions)
 		{
@@ -284,7 +279,7 @@ void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 			}
 
 			// Compute the collision impulse scalar
-			float j = -(1.0f + GlobalValues::Physics::Restitution) * impulse * GlobalValues::Physics::Dampening;
+			float j = -(1.0f + config.restitution) * impulse * config.dampening;
 
 			velocities[collision.entityA] += collision.normal * j;
 			velocities[collision.entityB] -= collision.normal * j;
@@ -294,7 +289,9 @@ void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 
 void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 {
-	for (int i = 0; i < GlobalValues::Physics::PositionIterations; ++i)
+	PROFILE_SCOPE("Iterate Positions");
+
+	for (int i = 0; i < config.positionIterations; ++i)
 	{
 		for (const CollisionManifold& collision : collisions)
 		{
@@ -313,7 +310,7 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 
 			float correctedPenetration = std::max(penetration - 0.01f, 0.0f);
 
-			Vec3 correction = collision.normal * (correctedPenetration * GlobalValues::Physics::PositionCorrection);
+			Vec3 correction = collision.normal * (correctedPenetration * config.positionCorrection);
 
 			positions[e1] += correction * 0.5f;
 			positions[e2] -= correction * 0.5f;
@@ -398,7 +395,7 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 
 		for (size_t i = begin; i < rangeEnd - 1; ++i)
 		{
-			int collisionCount = GlobalValues::Physics::MaxPerObjectCollisions;
+			int collisionCount = config.maxPerObjectCollisions;
 
 			const Entity e1 = entityPairs[i].first;
 			for (size_t j = i + 1; j < rangeEnd; ++j)

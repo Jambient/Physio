@@ -1,9 +1,9 @@
 # the simulation itself, with no rendering or windowing
 add_library(physio_core STATIC
     ArenaResource.cpp
-    GlobalValues.cpp
     MemoryTracker.cpp
     Profiler.cpp
+    Scene.cpp
     ThreadPool.cpp
     TrackerOverrides.cpp
     UniformGrid.cpp
@@ -12,10 +12,11 @@ add_library(physio_core STATIC
     ArenaAllocator.h
     ArenaResource.h
     Definitions.h
-    GlobalValues.h
     IVec3.h
     MemoryTracker.h
+    PhysicsConfig.h
     Profiler.h
+    Scene.h
     ThreadPool.h
     TrackerMacros.h
     TrackerOverrides.h

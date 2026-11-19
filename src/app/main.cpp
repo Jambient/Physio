@@ -13,8 +13,6 @@ Application* g_app;
 // the main function. 
 int main(int argc, char* argv[]) 
 {
-    srand((unsigned int)time(NULL));
-
     g_app = new Application(argc, argv);
 
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);

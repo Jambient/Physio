@@ -2,6 +2,7 @@
 #pragma once
 #include <mutex>
 #include <map>
+#include <string>
 #include <vector>
 
 #define CANARY_VALUE 0xDEADC0DE
@@ -38,6 +39,7 @@ public:
 	void OutputHeap();
 	void OutputHeaderData(MTHeader* header);
 	void CalculateTopAllocations();
+	const std::vector<std::pair<std::string, size_t>>& GetTopAllocations() const { return m_topAllocations; }
 	void WalkTheHeap();
 
 private:
@@ -48,5 +50,6 @@ private:
 	std::mutex m_mutex;
 	int m_allocations;
 	size_t m_totalSize;
+	std::vector<std::pair<std::string, size_t>> m_topAllocations;
 };
 #endif

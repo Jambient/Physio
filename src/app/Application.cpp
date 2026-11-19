@@ -1,5 +1,6 @@
 ﻿#include <GL/glut.h>
 #include <GL/freeglut.h>
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 
@@ -13,8 +14,8 @@
 #include "imgui_impl_glut.h"
 #include "imgui_impl_opengl2.h"
 #include "Profiler.h"
-#include "GlobalValues.h"
 #include "MemoryTracker.h"
+#include "Scene.h"
 
 #include "TrackerMacros.h"
 
@@ -25,29 +26,40 @@ Application::Application(int argc, char* argv[])
 	InitGL(argc, argv);
 
 	world = new World();
-	InitScene(MAX_OBJECTS);
+	InitScene();
 
     camera = new Camera(Vec3(10.0f, 10.0f, 50.0f), Vec3(0.0f, 180.0f, 0.0f));
     applicationStartTime = steady_clock::now();
+    lastUpdateTime = applicationStartTime;
 }
 
 Application::~Application()
 {
-    //Profiler::Get()->WriteState("profiler-results.csv");
-
     delete world;
     delete camera;
 }
 
 void Application::Update()
 {
-    //Profiler::Get().SaveState();
-    Profiler::Get().Reset();
+    const steady_clock::time_point now = steady_clock::now();
+    const duration<float> frameTime = now - lastUpdateTime;
+    lastUpdateTime = now;
 
-    PROFILE_START("Physics");
-    ImGuiIO& io = ImGui::GetIO();
-    world->Update(io.DeltaTime);
-    PROFILE_END(); // Physics
+    // clamp so a slow frame can't queue up more steps than we allow, otherwise each
+    // frame would take longer than the last trying to catch up
+    timeAccumulator += std::min(frameTime.count(), fixedTimeStep * maxStepsPerFrame);
+
+    {
+        PROFILE_SCOPE("Physics");
+
+        lastFrameStepCount = 0;
+        while (timeAccumulator >= fixedTimeStep)
+        {
+            world->Update(fixedTimeStep);
+            timeAccumulator -= fixedTimeStep;
+            lastFrameStepCount++;
+        }
+    }
 
     // update camera position based on input
     Vec3 cameraForwardVector = camera->GetForwardVector();
@@ -70,25 +82,43 @@ void Application::Update()
 
 void Application::Display()
 {
-    DrawUI();
+    {
+        PROFILE_SCOPE("Draw UI");
+        DrawUI();
+    }
 
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glLoadIdentity();
-    camera->Update();
+    {
+        PROFILE_SCOPE("Render");
 
-    DrawWalls();
-    DrawObjects();
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glLoadIdentity();
+        camera->Update();
 
-    ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
-	glFlush();
-	glutSwapBuffers();
+        DrawWalls();
+        DrawObjects();
+
+        ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
+        glFlush();
+    }
+
+    {
+        // timed separately because it can wait for vsync and the GPU
+        PROFILE_SCOPE("Swap Buffers");
+        glutSwapBuffers();
+    }
+
+    Profiler::Get().EndFrame();
 }
 
 void Application::Idle()
 {
-    PROFILE_START("Update");
-    Update();
-    PROFILE_END(); // Update
+    // a frame runs from here until the end of Display
+    Profiler::Get().BeginFrame();
+
+    {
+        PROFILE_SCOPE("Update");
+        Update();
+    }
 
     glutPostRedisplay();
 }
@@ -202,21 +232,9 @@ void Application::InitGL(int argc, char* argv[])
     glEnable(GL_CULL_FACE);
 }
 
-void Application::InitScene(int sphereCount)
+void Application::InitScene()
 {
-	for (int i = 0; i < sphereCount; i++)
-    {
-        Vec3 position = Vec3(
-            RAND_RANGE(-5.0f, 25.0f),
-            RAND_RANGE(5.0f, 15.0f),
-            RAND_RANGE(-5.0f, 25.0f)
-        );
-        float radius = 0.5f;
-        Vec3 velocity = Vec3(RAND_RANGE(-1.0f, 1.0f), 0.0f, 0.0f);
-        Vec3 color = Vec3(0.1f, 0.1f, 1.0f);
-
-        world->CreateEntity(position, radius, velocity, color);
-    }
+    SpawnSpheres(*world, sphereCount, static_cast<uint32_t>(seed));
 }
 
 void Application::DrawUI()
@@ -232,11 +250,30 @@ void Application::DrawUI()
     ImGui::Begin("Application Stats");
     ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
     ImGui::Text("Total running time: %.3f s", runningTime.count());
+    ImGui::Text("Physics steps this frame: %d", lastFrameStepCount);
     ImGui::End();
 
     ImGui::Begin("Profiler Stats");
 
-    ProfileNode* root = Profiler::Get().GetRoot();
+    Profiler& profiler = Profiler::Get();
+    if (!profiler.IsRecording())
+    {
+        if (ImGui::Button("Start Recording"))
+        {
+            profiler.SetRecording(true);
+        }
+    }
+    else
+    {
+        ImGui::Text("Recording: %zu frames", profiler.GetRecordedFrames().size());
+        if (ImGui::Button("Stop and Save CSV"))
+        {
+            profiler.SetRecording(false);
+            profiler.WriteCSV("profiler-results.csv");
+        }
+    }
+
+    ProfileNode* root = profiler.GetRoot();
     if (root != nullptr)
     {
         DrawProfilerNode(root);
@@ -245,35 +282,37 @@ void Application::DrawUI()
     ImGui::End();
 
     ImGui::Begin("Physics Settings");
-    ImGui::SliderFloat("Grid Size", &GlobalValues::Physics::GridSize, 0.5f, 20.0f, "%.1f");
-    ImGui::SliderInt("Velocity Iterations", &GlobalValues::Physics::VelocityIterations, 1, 20);
-    ImGui::SliderInt("Position Iterations", &GlobalValues::Physics::PositionIterations, 0, 20);
-    ImGui::SliderFloat("Position Correction Percentage", &GlobalValues::Physics::PositionCorrection, 0.0f, 1.0f, "%.2f");
-    ImGui::SliderInt("Max Per Object Collisions", &GlobalValues::Physics::MaxPerObjectCollisions, 1, 100);
-    ImGui::SliderInt("Build Collisions Thread Count", &GlobalValues::Physics::BuildCollisionsThreads, 1, 20);
-    ImGui::SliderInt("Process Chunks Thread Count", &GlobalValues::Physics::ProcessChunksThreads, 1, 20);
-    ImGui::SliderFloat("Gravity", &GlobalValues::Physics::Gravity, -50.0f, 0.0f, "%.2f");
+    ImGui::SliderFloat("Grid Size", &world->config.gridSize, 0.5f, 20.0f, "%.1f");
+    ImGui::SliderInt("Velocity Iterations", &world->config.velocityIterations, 1, 20);
+    ImGui::SliderInt("Position Iterations", &world->config.positionIterations, 0, 20);
+    ImGui::SliderFloat("Position Correction Percentage", &world->config.positionCorrection, 0.0f, 1.0f, "%.2f");
+    ImGui::SliderInt("Max Per Object Collisions", &world->config.maxPerObjectCollisions, 1, 100);
+    ImGui::SliderInt("Build Collisions Thread Count", &world->config.buildCollisionsThreads, 1, 20);
+    ImGui::SliderInt("Process Chunks Thread Count", &world->config.processChunksThreads, 1, 20);
+    ImGui::SliderFloat("Gravity", &world->config.gravity, -50.0f, 0.0f, "%.2f");
     ImGui::End();
 
     ImGui::Begin("Rendering Settings");
-    ImGui::Checkbox("Show Grid Cell Colours", &GlobalValues::Rendering::GridCellColouring);
-    ImGui::Checkbox("Show Walls", &GlobalValues::Rendering::ShowWalls);
+    ImGui::Checkbox("Show Grid Cell Colours", &gridCellColouring);
+    ImGui::Checkbox("Show Walls", &showWalls);
     ImGui::End();
 
     ImGui::Begin("Debug Values");
-    ImGui::Text("Collision Count: %d", GlobalValues::Debug::CollisionCount);
+    ImGui::Text("Collision Count: %zu", world->lastCollisionCount);
     ImGui::End();
 
     ImGui::Begin("Scene");
-    ImGui::SliderFloat("Minimum X", &GlobalValues::SceneBounds::Min.x, -100.0f, GlobalValues::SceneBounds::Max.x - 5.0f, "%.1f");
-    ImGui::SliderFloat("Minimum Z", &GlobalValues::SceneBounds::Min.z, -100.0f, GlobalValues::SceneBounds::Max.z - 5.0f, "%.1f");
-    ImGui::SliderFloat("Maximum X", &GlobalValues::SceneBounds::Max.x, GlobalValues::SceneBounds::Min.x + 5.0f, 100.0f, "%.1f");
-    ImGui::SliderFloat("Maximum Z", &GlobalValues::SceneBounds::Max.z, GlobalValues::SceneBounds::Min.z + 5.0f, 100.0f, "%.1f");
+    ImGui::SliderFloat("Minimum X", &world->config.boundsMin.x, -100.0f, world->config.boundsMax.x - 5.0f, "%.1f");
+    ImGui::SliderFloat("Minimum Z", &world->config.boundsMin.z, -100.0f, world->config.boundsMax.z - 5.0f, "%.1f");
+    ImGui::SliderFloat("Maximum X", &world->config.boundsMax.x, world->config.boundsMin.x + 5.0f, 100.0f, "%.1f");
+    ImGui::SliderFloat("Maximum Z", &world->config.boundsMax.z, world->config.boundsMin.z + 5.0f, 100.0f, "%.1f");
 
+    ImGui::SliderInt("Sphere Count", &sphereCount, 1, MAX_OBJECTS);
+    ImGui::InputInt("Seed", &seed);
     if (ImGui::Button("Reset"))
     {
         world->DeleteAllEntities();
-        InitScene(MAX_OBJECTS);
+        InitScene();
     }
 
     ImGui::Text("Push Objects");
@@ -327,6 +366,7 @@ void Application::DrawUI()
     ImGui::Begin("Memory Tracker");
 #ifdef MEMORY_TRACKING
     MemoryTracker& memoryTracker = MemoryTracker::Get();
+    const auto& topAllocations = memoryTracker.GetTopAllocations();
 
     ImGui::Text("Allocations: %d", memoryTracker.GetAllocationCount());
     ImGui::Text("Total Size: %.2f KB", memoryTracker.GetAllocationSize() / 1024.0f);
@@ -347,9 +387,9 @@ void Application::DrawUI()
     {
         memoryTracker.CalculateTopAllocations();
     }
-    if (GlobalValues::MemoryTracking::SortedAllocationTotals.size() > 0)
+    if (topAllocations.size() > 0)
     {
-        size_t displayCount = std::min<size_t>(10, GlobalValues::MemoryTracking::SortedAllocationTotals.size());
+        size_t displayCount = std::min<size_t>(10, topAllocations.size());
 
         if (ImGui::BeginTable("TopFiles", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
         {
@@ -360,8 +400,8 @@ void Application::DrawUI()
             for (size_t i = 0; i < displayCount; i++)
             {
                 ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0); ImGui::Text("%s", GlobalValues::MemoryTracking::SortedAllocationTotals[i].first.c_str());
-                ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", GlobalValues::MemoryTracking::SortedAllocationTotals[i].second / 1024.0f);
+                ImGui::TableSetColumnIndex(0); ImGui::Text("%s", topAllocations[i].first.c_str());
+                ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", topAllocations[i].second / 1024.0f);
             }
 
             ImGui::EndTable();
@@ -379,7 +419,7 @@ void Application::DrawUI()
 
 void Application::DrawWalls()
 {
-    if (GlobalValues::Rendering::ShowWalls)
+    if (showWalls)
     {
         glDisable(GL_LIGHTING);
 
@@ -389,31 +429,31 @@ void Application::DrawWalls()
         glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
 
         // Draw the left side wall
-        Vec3 leftSideWallV1(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
-        Vec3 leftSideWallV2(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Min.z);
-        Vec3 leftSideWallV3(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Max.z);
-        Vec3 leftSideWallV4(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 leftSideWallV1(world->config.boundsMin.x, 0.0f, world->config.boundsMin.z);
+        Vec3 leftSideWallV2(world->config.boundsMin.x, 50.0f, world->config.boundsMin.z);
+        Vec3 leftSideWallV3(world->config.boundsMin.x, 50.0f, world->config.boundsMax.z);
+        Vec3 leftSideWallV4(world->config.boundsMin.x, 0.0f, world->config.boundsMax.z);
         DrawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
 
         // Draw the right side wall
-        Vec3 rightSideWallV1(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Max.z);
-        Vec3 rightSideWallV2(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
-        Vec3 rightSideWallV3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Min.z);
-        Vec3 rightSideWallV4(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 rightSideWallV1(world->config.boundsMax.x, 0.0f, world->config.boundsMax.z);
+        Vec3 rightSideWallV2(world->config.boundsMax.x, 50.0f, world->config.boundsMax.z);
+        Vec3 rightSideWallV3(world->config.boundsMax.x, 50.0f, world->config.boundsMin.z);
+        Vec3 rightSideWallV4(world->config.boundsMax.x, 0.0f, world->config.boundsMin.z);
         DrawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
 
         // Draw the back wall
-        Vec3 backWallV1(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Min.z);
-        Vec3 backWallV2(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Min.z);
-        Vec3 backWallV3(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Min.z);
-        Vec3 backWallV4(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Min.z);
+        Vec3 backWallV1(world->config.boundsMax.x, 0.0f, world->config.boundsMin.z);
+        Vec3 backWallV2(world->config.boundsMax.x, 50.0f, world->config.boundsMin.z);
+        Vec3 backWallV3(world->config.boundsMin.x, 50.0f, world->config.boundsMin.z);
+        Vec3 backWallV4(world->config.boundsMin.x, 0.0f, world->config.boundsMin.z);
         DrawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
 
         // Draw the front wall
-        Vec3 frontWallV1(GlobalValues::SceneBounds::Min.x, 0.0f, GlobalValues::SceneBounds::Max.z);
-        Vec3 frontWallV2(GlobalValues::SceneBounds::Min.x, 50.0f, GlobalValues::SceneBounds::Max.z);
-        Vec3 frontWallV3(GlobalValues::SceneBounds::Max.x, 50.0f, GlobalValues::SceneBounds::Max.z);
-        Vec3 frontWallV4(GlobalValues::SceneBounds::Max.x, 0.0f, GlobalValues::SceneBounds::Max.z);
+        Vec3 frontWallV1(world->config.boundsMin.x, 0.0f, world->config.boundsMax.z);
+        Vec3 frontWallV2(world->config.boundsMin.x, 50.0f, world->config.boundsMax.z);
+        Vec3 frontWallV3(world->config.boundsMax.x, 50.0f, world->config.boundsMax.z);
+        Vec3 frontWallV4(world->config.boundsMax.x, 0.0f, world->config.boundsMax.z);
         DrawQuad(frontWallV1, frontWallV2, frontWallV3, frontWallV4);
 
         glEnable(GL_LIGHTING);
@@ -429,7 +469,7 @@ void Application::DrawObjects()
         const Vec3& color = world->colors[object];
 
         Vec3 finalColor;
-        if (GlobalValues::Rendering::GridCellColouring)
+        if (gridCellColouring)
         {
             size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
             finalColor = world->grid->IndexToColor(cellIndex);
@@ -471,7 +511,7 @@ void Application::DrawProfilerNode(ProfileNode* node)
 
     if (hasChildren)
     {
-        if (ImGui::TreeNode((void*)node, "%s: %.2f ms", node->GetName().c_str(), node->GetTotalTime()))
+        if (ImGui::TreeNode((void*)node, "%s: %.2f ms", node->GetName().c_str(), node->GetTime()))
         {
             for (auto& pair : node->children)
             {
@@ -486,6 +526,6 @@ void Application::DrawProfilerNode(ProfileNode* node)
         ImGui::TreeNodeEx((void*)node,
             ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen,
             "%s: %.2f ms",
-            node->GetName().c_str(), node->GetTotalTime());
+            node->GetName().c_str(), node->GetTime());
     }
 }
