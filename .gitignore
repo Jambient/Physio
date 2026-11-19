@@ -20,3 +20,6 @@ physio/Physio/Intel*
 /build/
 /out/
 CMakeUserPresets.json
+
+# imgui layout
+imgui.ini

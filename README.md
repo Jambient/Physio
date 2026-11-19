@@ -12,5 +12,6 @@ cmake --preset msvc
 cmake --build --preset release
 ```
 
-The executable is written to `build/Release/physio.exe` (or `build/Debug/`). Debug builds
+Executables are written to `build/bin/Release/` (or `build/bin/Debug/`): `physio.exe` is the
+windowed app and `physio_bench.exe` runs the simulation headless. Debug builds
 enable the memory tracker.
