@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <string>
 
 #include "Application.h"
 #include "Callbacks.h"
@@ -23,6 +24,7 @@ using namespace std::chrono;
 
 Application::Application(int argc, char* argv[])
 {
+	ParseOptions(argc, argv);
 	InitGL(argc, argv);
 
 	world = new World();
@@ -108,6 +110,8 @@ void Application::Display()
     }
 
     Profiler::Get().EndFrame();
+
+    UpdateRecording();
 }
 
 void Application::Idle()
@@ -193,6 +197,7 @@ void Application::InitGL(int argc, char* argv[])
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
 	glutInitWindowSize(1920, 1080);
 	glutCreateWindow("Simple Physics Simulation");
+    SetVSync(vsync);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -230,6 +235,72 @@ void Application::InitGL(int argc, char* argv[])
 	glEnable(GL_LIGHT0);
     glEnable(GL_NORMALIZE);
     glEnable(GL_CULL_FACE);
+}
+
+void Application::ParseOptions(int argc, char* argv[])
+{
+    // anything not recognised is left for glutInit, which has its own options
+    for (int i = 1; i < argc; i++)
+    {
+        const std::string arg = argv[i];
+
+        if (arg == "--no-vsync")
+        {
+            vsync = false;
+            continue;
+        }
+
+        if (i + 1 >= argc) break;
+        const std::string value = argv[i + 1];
+
+        try
+        {
+            if (arg == "--spheres") sphereCount = std::clamp(std::stoi(value), 1, MAX_OBJECTS);
+            else if (arg == "--seed") seed = std::stoi(value);
+            else if (arg == "--record") recordFrames = std::max(std::stoi(value), 0);
+            else if (arg == "--warmup") recordWarmupFrames = std::max(std::stoi(value), 1);
+            else if (arg == "--out") recordFile = value;
+            else continue;
+        }
+        catch (const std::exception&)
+        {
+            std::cerr << "Invalid value for " << arg << ": " << value << "\n";
+        }
+
+        i++;
+    }
+}
+
+void Application::UpdateRecording()
+{
+    if (recordFrames <= 0) return;
+
+    Profiler& profiler = Profiler::Get();
+    framesRendered++;
+
+    if (framesRendered == recordWarmupFrames)
+    {
+        profiler.SetRecording(true);
+    }
+    else if (profiler.IsRecording() && profiler.GetRecordedFrames().size() >= static_cast<size_t>(recordFrames))
+    {
+        profiler.SetRecording(false);
+        profiler.WriteCSV(recordFile);
+        std::cout << "Recorded " << recordFrames << " frames to " << recordFile << "\n";
+        glutLeaveMainLoop();
+    }
+}
+
+void Application::SetVSync(bool enabled)
+{
+    // wglSwapIntervalEXT is a WGL extension, so it has to be looked up at runtime once a context exists
+    using SwapIntervalFunction = BOOL(WINAPI*)(int);
+    static auto swapInterval = reinterpret_cast<SwapIntervalFunction>(wglGetProcAddress("wglSwapIntervalEXT"));
+
+    if (swapInterval != nullptr)
+    {
+        swapInterval(enabled ? 1 : 0);
+    }
 }
 
 void Application::InitScene()
@@ -295,6 +366,10 @@ void Application::DrawUI()
     ImGui::Begin("Rendering Settings");
     ImGui::Checkbox("Show Grid Cell Colours", &gridCellColouring);
     ImGui::Checkbox("Show Walls", &showWalls);
+    if (ImGui::Checkbox("VSync", &vsync))
+    {
+        SetVSync(vsync);
+    }
     ImGui::End();
 
     ImGui::Begin("Debug Values");

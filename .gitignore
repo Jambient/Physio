@@ -23,3 +23,6 @@ CMakeUserPresets.json
 
 # imgui layout
 imgui.ini
+
+# benchmark results are kept locally
+/benchmarks/

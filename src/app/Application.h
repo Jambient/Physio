@@ -1,5 +1,6 @@
 #pragma once
 #include <chrono>
+#include <string>
 #include "IVec3.h"
 
 class World;
@@ -27,7 +28,10 @@ public:
 
 private:
 	void InitGL(int argc, char* argv[]);
+	void ParseOptions(int argc, char* argv[]);
 	void InitScene();
+	void UpdateRecording();
+	void SetVSync(bool enabled);
 
 	void DrawUI();
 	void DrawWalls();
@@ -42,9 +46,16 @@ private:
 
 	bool gridCellColouring = false;
 	bool showWalls = false;
+	bool vsync = true;
 
 	int sphereCount = 10000;
 	int seed = 1;
+
+	// set from the command line to record a number of frames to a CSV and then close
+	int recordFrames = 0;
+	int recordWarmupFrames = 120;
+	std::string recordFile = "profiler-results.csv";
+	int framesRendered = 0;
 	
 	static constexpr float fixedTimeStep = 1.0f / 60.0f;
 	static constexpr int maxStepsPerFrame = 4;
