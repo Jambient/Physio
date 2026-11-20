@@ -23,50 +23,50 @@ static uint32_t hash3D(int x, int y, int z) {
 	return h;
 }
 
-UniformGrid::UniformGrid(const Vec3& minPos, const Vec3& maxPos, float cellSize)
+UniformGrid::UniformGrid(const Vec3& minPos, const Vec3& maxPos, float newCellSize)
 {
-	m_min = minPos;
-	m_worldSize = maxPos - minPos;
-	SetCellSize(cellSize);
+	minPosition = minPos;
+	worldSize = maxPos - minPos;
+	SetCellSize(newCellSize);
 }
 
 void UniformGrid::SetMinMax(const Vec3& minPos, const Vec3& maxPos)
 {
-	m_min = minPos;
-	m_worldSize = maxPos - minPos;
+	minPosition = minPos;
+	worldSize = maxPos - minPos;
 }
 
-void UniformGrid::SetCellSize(float cellSize)
+void UniformGrid::SetCellSize(float newCellSize)
 {
-	m_resolution = IVec3(static_cast<int>(ceil(m_worldSize.x / cellSize)), static_cast<int>(ceil(m_worldSize.y / cellSize)), static_cast<int>(ceil(m_worldSize.z / cellSize)));
-	m_cellSize = cellSize;
+	resolution = IVec3(static_cast<int>(ceil(worldSize.x / newCellSize)), static_cast<int>(ceil(worldSize.y / newCellSize)), static_cast<int>(ceil(worldSize.z / newCellSize)));
+	cellSize = newCellSize;
 }
 
 IVec3 UniformGrid::WorldToCell(const Vec3& worldPosition)
 {
-	Vec3 relative = (worldPosition - m_min) / m_cellSize;
+	Vec3 relative = (worldPosition - minPosition) / cellSize;
 	return IVec3(static_cast<int>(floor(relative.x)), static_cast<int>(floor(relative.y)), static_cast<int>(floor(relative.z)));
 }
 
 size_t UniformGrid::CellToID(const IVec3& cellPosition)
 {
-	return static_cast<size_t>(cellPosition.z) * m_resolution.x * m_resolution.y + cellPosition.y * m_resolution.x + cellPosition.x;
+	return static_cast<size_t>(cellPosition.z) * resolution.x * resolution.y + cellPosition.y * resolution.x + cellPosition.x;
 }
 
 IVec3 UniformGrid::IDToCell(size_t ID)
 {
 	return IVec3(
-		static_cast<int>(ID % m_resolution.x),
-		static_cast<int>(ID / m_resolution.x % m_resolution.y),
-		static_cast<int>(ID / (m_resolution.x * m_resolution.y))
+		static_cast<int>(ID % resolution.x),
+		static_cast<int>(ID / resolution.x % resolution.y),
+		static_cast<int>(ID / (resolution.x * resolution.y))
 	);
 }
 
 bool UniformGrid::InBounds(const IVec3& cellPosition)
 {
-	return cellPosition.x >= 0 && cellPosition.x < m_resolution.x &&
-		cellPosition.y >= 0 && cellPosition.y < m_resolution.y &&
-		cellPosition.z >= 0 && cellPosition.z < m_resolution.z;
+	return cellPosition.x >= 0 && cellPosition.x < resolution.x &&
+		cellPosition.y >= 0 && cellPosition.y < resolution.y &&
+		cellPosition.z >= 0 && cellPosition.z < resolution.z;
 }
 
 Vec3 UniformGrid::IndexToColor(size_t cellIndex)

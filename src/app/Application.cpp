@@ -27,59 +27,59 @@ Application::Application(int argc, char* argv[])
 	ParseOptions(argc, argv);
 	InitGL(argc, argv);
 
-	world = new World();
+	m_world = new World();
 	InitScene();
 
-	camera = new Camera(Vec3(10.0f, 10.0f, 50.0f), Vec3(0.0f, 180.0f, 0.0f));
-	applicationStartTime = steady_clock::now();
-	lastUpdateTime = applicationStartTime;
+	m_camera = new Camera(Vec3(10.0f, 10.0f, 50.0f), Vec3(0.0f, 180.0f, 0.0f));
+	m_applicationStartTime = steady_clock::now();
+	m_lastUpdateTime = m_applicationStartTime;
 }
 
 Application::~Application()
 {
-	delete world;
-	delete camera;
+	delete m_world;
+	delete m_camera;
 }
 
 void Application::Update()
 {
 	const steady_clock::time_point now = steady_clock::now();
-	const duration<float> frameTime = now - lastUpdateTime;
-	lastUpdateTime = now;
+	const duration<float> frameTime = now - m_lastUpdateTime;
+	m_lastUpdateTime = now;
 
 	// clamp so a slow frame can't queue up more steps than we allow, otherwise each
 	// frame would take longer than the last trying to catch up
-	timeAccumulator += std::min(frameTime.count(), fixedTimeStep * maxStepsPerFrame);
+	m_timeAccumulator += std::min(frameTime.count(), fixedTimeStep * maxStepsPerFrame);
 
 	{
 		PROFILE_SCOPE("Physics");
 
-		lastFrameStepCount = 0;
-		while (timeAccumulator >= fixedTimeStep)
+		m_lastFrameStepCount = 0;
+		while (m_timeAccumulator >= fixedTimeStep)
 		{
-			world->Update(fixedTimeStep);
-			timeAccumulator -= fixedTimeStep;
-			lastFrameStepCount++;
+			m_world->Update(fixedTimeStep);
+			m_timeAccumulator -= fixedTimeStep;
+			m_lastFrameStepCount++;
 		}
 	}
 
 	// update camera position based on input
-	Vec3 cameraForwardVector = camera->GetForwardVector();
-	Vec3 cameraRightVector = camera->GetRightVector();
-	Vec3 cameraUpVector = camera->GetUpVector();
+	Vec3 cameraForwardVector = m_camera->GetForwardVector();
+	Vec3 cameraRightVector = m_camera->GetRightVector();
+	Vec3 cameraUpVector = m_camera->GetUpVector();
 
 	if (InputManager::IsKeyDown('w'))
-		camera->OffsetPosition(cameraForwardVector);
+		m_camera->OffsetPosition(cameraForwardVector);
 	if (InputManager::IsKeyDown('s'))
-		camera->OffsetPosition(-cameraForwardVector);
+		m_camera->OffsetPosition(-cameraForwardVector);
 	if (InputManager::IsKeyDown('a'))
-		camera->OffsetPosition(-cameraRightVector);
+		m_camera->OffsetPosition(-cameraRightVector);
 	if (InputManager::IsKeyDown('d'))
-		camera->OffsetPosition(cameraRightVector);
+		m_camera->OffsetPosition(cameraRightVector);
 	if (InputManager::IsKeyDown('e'))
-		camera->OffsetPosition(cameraUpVector);
+		m_camera->OffsetPosition(cameraUpVector);
 	if (InputManager::IsKeyDown('q'))
-		camera->OffsetPosition(-cameraUpVector);
+		m_camera->OffsetPosition(-cameraUpVector);
 }
 
 void Application::Display()
@@ -94,7 +94,7 @@ void Application::Display()
 
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		glLoadIdentity();
-		camera->Update();
+		m_camera->Update();
 
 		DrawWalls();
 		DrawObjects();
@@ -133,9 +133,9 @@ void Application::KeyboardDown(unsigned char key, int x, int y)
 
 	if (key == ' ')
 	{
-		for (Entity entity : world->activeEntities)
+		for (Entity entity : m_world->activeEntities)
 		{
-			world->velocities[entity].y += 10.0f;
+			m_world->velocities[entity].y += 10.0f;
 		}
 	}
 }
@@ -164,8 +164,8 @@ void Application::Mouse(int button, int state, int x, int y)
 	{
 		ShowCursor(FALSE);
 		glutSetCursor(GLUT_CURSOR_NONE);
-		lockedMousePosition.x = x + glutGet(GLUT_WINDOW_X);
-		lockedMousePosition.y = y + glutGet(GLUT_WINDOW_Y);
+		m_lockedMousePosition.x = x + glutGet(GLUT_WINDOW_X);
+		m_lockedMousePosition.y = y + glutGet(GLUT_WINDOW_Y);
 	}
 	// if the right button is up then show the cursor again
 	else if (button == GLUT_RIGHT_BUTTON && state == GLUT_UP)
@@ -181,12 +181,12 @@ void Application::Motion(int x, int y)
 	if (InputManager::IsMouseButtonDown(GLUT_RIGHT_BUTTON))
 	{
 		IVec3 currentMousePosition = IVec3(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y), 0);
-		IVec3 mouseOffset = currentMousePosition - lockedMousePosition;
+		IVec3 mouseOffset = currentMousePosition - m_lockedMousePosition;
 
-		camera->OffsetRotation(Vec3((float)mouseOffset.y, (float)(-mouseOffset.x), 0.0f) * 0.01f);
+		m_camera->OffsetRotation(Vec3((float)mouseOffset.y, (float)(-mouseOffset.x), 0.0f) * 0.01f);
 
 		// relock the cursor
-		SetCursorPos(lockedMousePosition.x, lockedMousePosition.y);
+		SetCursorPos(m_lockedMousePosition.x, m_lockedMousePosition.y);
 	}
 }
 
@@ -197,15 +197,15 @@ void Application::InitGL(int argc, char* argv[])
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
 	glutInitWindowSize(1920, 1080);
 	glutCreateWindow("Simple Physics Simulation");
-	SetVSync(vsync);
+	SetVSync(m_vsync);
 
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO(); (void)io;
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-	glutSphereList = glGenLists(1);
-	glNewList(glutSphereList, GL_COMPILE);
+	m_glutSphereList = glGenLists(1);
+	glNewList(m_glutSphereList, GL_COMPILE);
 	glutSolidSphere(0.5, 5, 5);
 	glEndList();
 
@@ -246,7 +246,7 @@ void Application::ParseOptions(int argc, char* argv[])
 
 		if (arg == "--no-vsync")
 		{
-			vsync = false;
+			m_vsync = false;
 			continue;
 		}
 
@@ -255,11 +255,11 @@ void Application::ParseOptions(int argc, char* argv[])
 
 		try
 		{
-			if (arg == "--spheres") sphereCount = std::clamp(std::stoi(value), 1, MAX_OBJECTS);
-			else if (arg == "--seed") seed = std::stoi(value);
-			else if (arg == "--record") recordFrames = std::max(std::stoi(value), 0);
-			else if (arg == "--warmup") recordWarmupFrames = std::max(std::stoi(value), 1);
-			else if (arg == "--out") recordFile = value;
+			if (arg == "--spheres") m_sphereCount = std::clamp(std::stoi(value), 1, MAX_OBJECTS);
+			else if (arg == "--seed") m_seed = std::stoi(value);
+			else if (arg == "--record") m_recordFrames = std::max(std::stoi(value), 0);
+			else if (arg == "--warmup") m_recordWarmupFrames = std::max(std::stoi(value), 1);
+			else if (arg == "--out") m_recordFile = value;
 			else continue;
 		}
 		catch (const std::exception&)
@@ -273,20 +273,20 @@ void Application::ParseOptions(int argc, char* argv[])
 
 void Application::UpdateRecording()
 {
-	if (recordFrames <= 0) return;
+	if (m_recordFrames <= 0) return;
 
 	Profiler& profiler = Profiler::Get();
-	framesRendered++;
+	m_framesRendered++;
 
-	if (framesRendered == recordWarmupFrames)
+	if (m_framesRendered == m_recordWarmupFrames)
 	{
 		profiler.SetRecording(true);
 	}
-	else if (profiler.IsRecording() && profiler.GetRecordedFrames().size() >= static_cast<size_t>(recordFrames))
+	else if (profiler.IsRecording() && profiler.GetRecordedFrames().size() >= static_cast<size_t>(m_recordFrames))
 	{
 		profiler.SetRecording(false);
-		profiler.WriteCSV(recordFile);
-		std::cout << "Recorded " << recordFrames << " frames to " << recordFile << "\n";
+		profiler.WriteCSV(m_recordFile);
+		std::cout << "Recorded " << m_recordFrames << " frames to " << m_recordFile << "\n";
 		glutLeaveMainLoop();
 	}
 }
@@ -305,13 +305,13 @@ void Application::SetVSync(bool enabled)
 
 void Application::InitScene()
 {
-	SpawnSpheres(*world, sphereCount, static_cast<uint32_t>(seed));
+	SpawnSpheres(*m_world, m_sphereCount, static_cast<uint32_t>(m_seed));
 }
 
 void Application::DrawUI()
 {
 	auto now = steady_clock::now();
-	const duration<float> runningTime = now - applicationStartTime;
+	const duration<float> runningTime = now - m_applicationStartTime;
 
 	ImGui_ImplOpenGL2_NewFrame();
 	ImGui_ImplGLUT_NewFrame();
@@ -321,7 +321,7 @@ void Application::DrawUI()
 	ImGui::Begin("Application Stats");
 	ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
 	ImGui::Text("Total running time: %.3f s", runningTime.count());
-	ImGui::Text("Physics steps this frame: %d", lastFrameStepCount);
+	ImGui::Text("Physics steps this frame: %d", m_lastFrameStepCount);
 	ImGui::End();
 
 	ImGui::Begin("Profiler Stats");
@@ -353,87 +353,87 @@ void Application::DrawUI()
 	ImGui::End();
 
 	ImGui::Begin("Physics Settings");
-	ImGui::SliderFloat("Grid Size", &world->config.gridSize, 0.5f, 20.0f, "%.1f");
-	ImGui::SliderInt("Velocity Iterations", &world->config.velocityIterations, 1, 20);
-	ImGui::SliderInt("Position Iterations", &world->config.positionIterations, 0, 20);
-	ImGui::SliderFloat("Position Correction Percentage", &world->config.positionCorrection, 0.0f, 1.0f, "%.2f");
-	ImGui::SliderInt("Max Per Object Collisions", &world->config.maxPerObjectCollisions, 1, 100);
-	ImGui::SliderInt("Build Collisions Thread Count", &world->config.buildCollisionsThreads, 1, 20);
-	ImGui::SliderInt("Process Chunks Thread Count", &world->config.processChunksThreads, 1, 20);
-	ImGui::SliderFloat("Gravity", &world->config.gravity, -50.0f, 0.0f, "%.2f");
+	ImGui::SliderFloat("Grid Size", &m_world->config.gridSize, 0.5f, 20.0f, "%.1f");
+	ImGui::SliderInt("Velocity Iterations", &m_world->config.velocityIterations, 1, 20);
+	ImGui::SliderInt("Position Iterations", &m_world->config.positionIterations, 0, 20);
+	ImGui::SliderFloat("Position Correction Percentage", &m_world->config.positionCorrection, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderInt("Max Per Object Collisions", &m_world->config.maxPerObjectCollisions, 1, 100);
+	ImGui::SliderInt("Build Collisions Thread Count", &m_world->config.buildCollisionsThreads, 1, 20);
+	ImGui::SliderInt("Process Chunks Thread Count", &m_world->config.processChunksThreads, 1, 20);
+	ImGui::SliderFloat("Gravity", &m_world->config.gravity, -50.0f, 0.0f, "%.2f");
 	ImGui::End();
 
 	ImGui::Begin("Rendering Settings");
-	ImGui::Checkbox("Show Grid Cell Colours", &gridCellColouring);
-	ImGui::Checkbox("Show Walls", &showWalls);
-	if (ImGui::Checkbox("VSync", &vsync))
+	ImGui::Checkbox("Show Grid Cell Colours", &m_gridCellColouring);
+	ImGui::Checkbox("Show Walls", &m_showWalls);
+	if (ImGui::Checkbox("VSync", &m_vsync))
 	{
-		SetVSync(vsync);
+		SetVSync(m_vsync);
 	}
 	ImGui::End();
 
 	ImGui::Begin("Debug Values");
-	ImGui::Text("Collision Count: %zu", world->lastCollisionCount);
+	ImGui::Text("Collision Count: %zu", m_world->lastCollisionCount);
 	ImGui::End();
 
 	ImGui::Begin("Scene");
-	ImGui::SliderFloat("Minimum X", &world->config.boundsMin.x, -100.0f, world->config.boundsMax.x - 5.0f, "%.1f");
-	ImGui::SliderFloat("Minimum Z", &world->config.boundsMin.z, -100.0f, world->config.boundsMax.z - 5.0f, "%.1f");
-	ImGui::SliderFloat("Maximum X", &world->config.boundsMax.x, world->config.boundsMin.x + 5.0f, 100.0f, "%.1f");
-	ImGui::SliderFloat("Maximum Z", &world->config.boundsMax.z, world->config.boundsMin.z + 5.0f, 100.0f, "%.1f");
+	ImGui::SliderFloat("Minimum X", &m_world->config.boundsMin.x, -100.0f, m_world->config.boundsMax.x - 5.0f, "%.1f");
+	ImGui::SliderFloat("Minimum Z", &m_world->config.boundsMin.z, -100.0f, m_world->config.boundsMax.z - 5.0f, "%.1f");
+	ImGui::SliderFloat("Maximum X", &m_world->config.boundsMax.x, m_world->config.boundsMin.x + 5.0f, 100.0f, "%.1f");
+	ImGui::SliderFloat("Maximum Z", &m_world->config.boundsMax.z, m_world->config.boundsMin.z + 5.0f, 100.0f, "%.1f");
 
-	ImGui::SliderInt("Sphere Count", &sphereCount, 1, MAX_OBJECTS);
-	ImGui::InputInt("Seed", &seed);
+	ImGui::SliderInt("Sphere Count", &m_sphereCount, 1, MAX_OBJECTS);
+	ImGui::InputInt("Seed", &m_seed);
 	if (ImGui::Button("Reset"))
 	{
-		world->DeleteAllEntities();
+		m_world->DeleteAllEntities();
 		InitScene();
 	}
 
 	ImGui::Text("Push Objects");
 	if (ImGui::Button("Push Left"))
 	{
-		for (Entity entity : world->activeEntities)
+		for (Entity entity : m_world->activeEntities)
 		{
-			world->velocities[entity].x -= 10.0f;
+			m_world->velocities[entity].x -= 10.0f;
 		}
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Push Right"))
 	{
-		for (Entity entity : world->activeEntities)
+		for (Entity entity : m_world->activeEntities)
 		{
-			world->velocities[entity].x += 10.0f;
+			m_world->velocities[entity].x += 10.0f;
 		}
 	}
 	if (ImGui::Button("Push Forward"))
 	{
-		for (Entity entity : world->activeEntities)
+		for (Entity entity : m_world->activeEntities)
 		{
-			world->velocities[entity].z += 10.0f;
+			m_world->velocities[entity].z += 10.0f;
 		}
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Push Back"))
 	{
-		for (Entity entity : world->activeEntities)
+		for (Entity entity : m_world->activeEntities)
 		{
-			world->velocities[entity].z -= 10.0f;
+			m_world->velocities[entity].z -= 10.0f;
 		}
 	}
 	if (ImGui::Button("Push Up"))
 	{
-		for (Entity entity : world->activeEntities)
+		for (Entity entity : m_world->activeEntities)
 		{
-			world->velocities[entity].y += 10.0f;
+			m_world->velocities[entity].y += 10.0f;
 		}
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Push Down"))
 	{
-		for (Entity entity : world->activeEntities)
+		for (Entity entity : m_world->activeEntities)
 		{
-			world->velocities[entity].y -= 10.0f;
+			m_world->velocities[entity].y -= 10.0f;
 		}
 	}
 	ImGui::End();
@@ -494,7 +494,7 @@ void Application::DrawUI()
 
 void Application::DrawWalls()
 {
-	if (showWalls)
+	if (m_showWalls)
 	{
 		glDisable(GL_LIGHTING);
 
@@ -504,31 +504,31 @@ void Application::DrawWalls()
 		glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
 
 		// Draw the left side wall
-		Vec3 leftSideWallV1(world->config.boundsMin.x, 0.0f, world->config.boundsMin.z);
-		Vec3 leftSideWallV2(world->config.boundsMin.x, 50.0f, world->config.boundsMin.z);
-		Vec3 leftSideWallV3(world->config.boundsMin.x, 50.0f, world->config.boundsMax.z);
-		Vec3 leftSideWallV4(world->config.boundsMin.x, 0.0f, world->config.boundsMax.z);
+		Vec3 leftSideWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
+		Vec3 leftSideWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
+		Vec3 leftSideWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
+		Vec3 leftSideWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
 		DrawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
 
 		// Draw the right side wall
-		Vec3 rightSideWallV1(world->config.boundsMax.x, 0.0f, world->config.boundsMax.z);
-		Vec3 rightSideWallV2(world->config.boundsMax.x, 50.0f, world->config.boundsMax.z);
-		Vec3 rightSideWallV3(world->config.boundsMax.x, 50.0f, world->config.boundsMin.z);
-		Vec3 rightSideWallV4(world->config.boundsMax.x, 0.0f, world->config.boundsMin.z);
+		Vec3 rightSideWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
+		Vec3 rightSideWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
+		Vec3 rightSideWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
+		Vec3 rightSideWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
 		DrawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
 
 		// Draw the back wall
-		Vec3 backWallV1(world->config.boundsMax.x, 0.0f, world->config.boundsMin.z);
-		Vec3 backWallV2(world->config.boundsMax.x, 50.0f, world->config.boundsMin.z);
-		Vec3 backWallV3(world->config.boundsMin.x, 50.0f, world->config.boundsMin.z);
-		Vec3 backWallV4(world->config.boundsMin.x, 0.0f, world->config.boundsMin.z);
+		Vec3 backWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
+		Vec3 backWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
+		Vec3 backWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
+		Vec3 backWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
 		DrawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
 
 		// Draw the front wall
-		Vec3 frontWallV1(world->config.boundsMin.x, 0.0f, world->config.boundsMax.z);
-		Vec3 frontWallV2(world->config.boundsMin.x, 50.0f, world->config.boundsMax.z);
-		Vec3 frontWallV3(world->config.boundsMax.x, 50.0f, world->config.boundsMax.z);
-		Vec3 frontWallV4(world->config.boundsMax.x, 0.0f, world->config.boundsMax.z);
+		Vec3 frontWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
+		Vec3 frontWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
+		Vec3 frontWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
+		Vec3 frontWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
 		DrawQuad(frontWallV1, frontWallV2, frontWallV3, frontWallV4);
 
 		glEnable(GL_LIGHTING);
@@ -537,21 +537,21 @@ void Application::DrawWalls()
 
 void Application::DrawObjects()
 {
-	for (Entity object : world->activeEntities)
+	for (Entity object : m_world->activeEntities)
 	{
-		const Vec3& position = world->positions[object];
-		const float diameter = world->radii[object] * 2.0f;
-		const Vec3& color = world->colors[object];
+		const Vec3& position = m_world->positions[object];
+		const float diameter = m_world->radii[object] * 2.0f;
+		const Vec3& color = m_world->colors[object];
 
 		Vec3 finalColor;
-		if (gridCellColouring)
+		if (m_gridCellColouring)
 		{
-			size_t cellIndex = world->grid->CellToID(world->grid->WorldToCell(position));
-			finalColor = world->grid->IndexToColor(cellIndex);
+			size_t cellIndex = m_world->grid->CellToID(m_world->grid->WorldToCell(position));
+			finalColor = m_world->grid->IndexToColor(cellIndex);
 		}
 		else
 		{
-			const Vec3& velocity = world->velocities[object];
+			const Vec3& velocity = m_world->velocities[object];
 
 			float t = velocity.sqrMagnitude() / 1600.0f;
 			finalColor = color + (Vec3(1.0f) - color) * t;
@@ -563,7 +563,7 @@ void Application::DrawObjects()
 		glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
 		glScalef(diameter, diameter, diameter);
 		glRotatef(-90, 1, 0, 0);
-		glCallList(glutSphereList);
+		glCallList(m_glutSphereList);
 		glPopMatrix();
 	}
 }

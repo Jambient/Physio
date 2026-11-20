@@ -6,14 +6,14 @@
 
 struct UniformGrid
 {
-	Vec3 m_min;
-	Vec3 m_worldSize;
-	IVec3 m_resolution;
-	float m_cellSize;
+	Vec3 minPosition;
+	Vec3 worldSize;
+	IVec3 resolution;
+	float cellSize;
 
-	UniformGrid(const Vec3& minPos, const Vec3& maxPos, float cellSize);
+	UniformGrid(const Vec3& minPos, const Vec3& maxPos, float newCellSize);
 	void SetMinMax(const Vec3& minPos, const Vec3& maxPos);
-	void SetCellSize(float cellSize);
+	void SetCellSize(float newCellSize);
 
 	IVec3 WorldToCell(const Vec3& worldPosition);
 	size_t CellToID(const IVec3& cellPosition);

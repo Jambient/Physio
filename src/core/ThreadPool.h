@@ -19,11 +19,11 @@ public:
 	auto enqueue(F&& f, Args&&... args);
 
 private:
-	std::vector<std::thread> threads;
-	std::queue<std::function<void()>> tasks;
-	std::mutex queueMutex;
-	std::condition_variable runCondition;
-	bool stop;
+	std::vector<std::thread> m_threads;
+	std::queue<std::function<void()>> m_tasks;
+	std::mutex m_queueMutex;
+	std::condition_variable m_runCondition;
+	bool m_stop;
 };
 
 template<class F, class... Args>
@@ -38,16 +38,16 @@ inline auto ThreadPool::enqueue(F&& f, Args&&... args)
 	std::future<returnType> future = task->get_future();
 
 	{
-		std::unique_lock<std::mutex> lock(queueMutex);
+		std::unique_lock<std::mutex> lock(m_queueMutex);
 
-		if (stop)
+		if (m_stop)
 		{
 			throw std::runtime_error("Attempted to enqueue on stopped ThreadPool");
 		}
 
-		tasks.emplace([task]() { (*task)(); });
+		m_tasks.emplace([task]() { (*task)(); });
 	}
 
-	runCondition.notify_one();
+	m_runCondition.notify_one();
 	return future;
 }

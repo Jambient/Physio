@@ -5,11 +5,11 @@
 
 #include "TrackerMacros.h"
 
-World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig), threadPool(20)
+World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig), m_threadPool(20)
 {
 	for (Entity index = 0; index < MAX_OBJECTS; index++)
 	{
-		availableIndexes.push(index);
+		m_availableIndexes.push(index);
 	}
 	activeEntities.reserve(MAX_OBJECTS);
 
@@ -24,13 +24,13 @@ World::~World()
 
 Entity World::CreateEntity(const Vec3& position, float radius, const Vec3& velocity, const Vec3& color)
 {
-	if (availableIndexes.empty())
+	if (m_availableIndexes.empty())
 	{
 		throw std::runtime_error("Unable to create any more entities");
 	}
 	 
-	Entity entity = availableIndexes.front();
-	availableIndexes.pop();
+	Entity entity = m_availableIndexes.front();
+	m_availableIndexes.pop();
 
 	positions[entity] = position;
 	radii[entity] = radius;
@@ -45,18 +45,18 @@ Entity World::CreateEntity(const Vec3& position, float radius, const Vec3& veloc
 void World::DeleteEntity(Entity entity)
 {
 	activeEntities.erase(std::remove(activeEntities.begin(), activeEntities.end(), entity), activeEntities.end());
-	availableIndexes.push(entity);
+	m_availableIndexes.push(entity);
 }
 
 void World::DeleteAllEntities()
 {
 	activeEntities.clear();
 	std::queue<Entity> empty;
-	std::swap(availableIndexes, empty);
+	std::swap(m_availableIndexes, empty);
 
 	for (Entity index = 0; index < MAX_OBJECTS; index++)
 	{
-		availableIndexes.push(index);
+		m_availableIndexes.push(index);
 	}
 }
 
@@ -83,7 +83,7 @@ void World::BuildGrid()
 
 	ProcessAllChunks();
 
-	if (entityPairs.empty()) return;
+	if (m_entityPairs.empty()) return;
 
 	BuildCellRanges();
 }
@@ -104,7 +104,7 @@ void World::ProcessAllChunks()
 {
 	PROFILE_SCOPE("Process Chunks");
 
-	entityPairs.clear();
+	m_entityPairs.clear();
 
 	const size_t numThreads = config.processChunksThreads;
 	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
@@ -120,7 +120,7 @@ void World::ProcessAllChunks()
 		size_t end = std::min(start + chunkSize, activeEntities.size());
 		if (start >= end) break;
 
-		futures.push_back(threadPool.enqueue(&World::ProcessChunk, this, start, end, t, std::ref(threadPairs)));
+		futures.push_back(m_threadPool.enqueue(&World::ProcessChunk, this, start, end, t, std::ref(threadPairs)));
 	}
 
 	for (auto& future : futures)
@@ -135,10 +135,10 @@ void World::MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPa
 	for (auto& vec : threadPairs)
 		totalPairs += vec.size();
 
-	entityPairs.reserve(totalPairs);
+	m_entityPairs.reserve(totalPairs);
 
 	for (auto& vec : threadPairs)
-		std::move(vec.begin(), vec.end(), std::back_inserter(entityPairs));
+		std::move(vec.begin(), vec.end(), std::back_inserter(m_entityPairs));
 }
 
 void World::BuildCellRanges()
@@ -147,24 +147,24 @@ void World::BuildCellRanges()
 
 	SortEntityPairs();
 
-	cellRanges.clear();
+	m_cellRanges.clear();
 
 	size_t startIndex = 0;
-	size_t currentCell = entityPairs[0].second;
+	size_t currentCell = m_entityPairs[0].second;
 
-	for (size_t i = 1; i <= entityPairs.size(); i++)
+	for (size_t i = 1; i <= m_entityPairs.size(); i++)
 	{
-		if (i == entityPairs.size() || entityPairs[i].second != currentCell)
+		if (i == m_entityPairs.size() || m_entityPairs[i].second != currentCell)
 		{
 			CellRange range;
 			range.startIndex = startIndex;
 			range.count = i - startIndex;
-			cellRanges.push_back(range);
+			m_cellRanges.push_back(range);
 
-			if (i < entityPairs.size())
+			if (i < m_entityPairs.size())
 			{
 				startIndex = i;
-				currentCell = entityPairs[i].second;
+				currentCell = m_entityPairs[i].second;
 			}
 		}
 	}
@@ -223,7 +223,7 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 	const size_t numThreads = config.buildCollisionsThreads;
 	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
 
-	const size_t chunkSize = (cellRanges.size() + numThreads - 1) / numThreads;
+	const size_t chunkSize = (m_cellRanges.size() + numThreads - 1) / numThreads;
 
 	std::vector<std::future<void>> futures;
 	futures.reserve(numThreads);
@@ -231,10 +231,10 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 	for (size_t t = 0; t < numThreads; ++t)
 	{
 		const size_t start = t * chunkSize;
-		const size_t end = std::min(start + chunkSize, cellRanges.size());
+		const size_t end = std::min(start + chunkSize, m_cellRanges.size());
 		if (start >= end) break;
 
-		futures.push_back(threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions)));
+		futures.push_back(m_threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions)));
 	}
 
 	for (auto& future : futures)
@@ -313,13 +313,13 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 void World::SortEntityPairs()
 {
 	// sorts entity pairs using counting sort
-	const size_t maximumValue = grid->m_resolution.x * grid->m_resolution.y * grid->m_resolution.z;
-	const size_t arraySize = entityPairs.size();
+	const size_t maximumValue = grid->resolution.x * grid->resolution.y * grid->resolution.z;
+	const size_t arraySize = m_entityPairs.size();
 	if (arraySize == 0 || maximumValue == 0) return;
 
 	// count frequency of each element
 	std::vector<size_t> count(maximumValue + 1, 0);
-	for (const EntityIndexPair& pair : entityPairs)
+	for (const EntityIndexPair& pair : m_entityPairs)
 	{
 		count[pair.second + 1]++;
 	}
@@ -330,12 +330,12 @@ void World::SortEntityPairs()
 
 	// build output array
 	std::vector<EntityIndexPair> sorted(arraySize);
-	for (const EntityIndexPair& pair : entityPairs)
+	for (const EntityIndexPair& pair : m_entityPairs)
 	{
 		sorted[count[pair.second]++] = pair;
 	}
 
-	entityPairs.swap(sorted);
+	m_entityPairs.swap(sorted);
 }
 
 void World::ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs)
@@ -377,7 +377,7 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 
 	for (size_t c = startIndex; c < endIndex; ++c)
 	{
-		const CellRange& range = cellRanges[c];
+		const CellRange& range = m_cellRanges[c];
 		const size_t begin = range.startIndex;
 		const size_t rangeEnd = begin + range.count;
 
@@ -389,10 +389,10 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 		{
 			int collisionCount = config.maxPerObjectCollisions;
 
-			const Entity e1 = entityPairs[i].first;
+			const Entity e1 = m_entityPairs[i].first;
 			for (size_t j = i + 1; j < rangeEnd; ++j)
 			{
-				const Entity e2 = entityPairs[j].first;
+				const Entity e2 = m_entityPairs[j].first;
 				if (CheckCollision(e1, e2))
 				{
 					collisionCount--;

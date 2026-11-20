@@ -41,30 +41,30 @@ private:
 	void DrawProfilerNode(ProfileNode* node);
 
 private:
-	World* world;
-	Camera* camera;
+	World* m_world;
+	Camera* m_camera;
 
-	bool gridCellColouring = false;
-	bool showWalls = false;
-	bool vsync = true;
+	bool m_gridCellColouring = false;
+	bool m_showWalls = false;
+	bool m_vsync = true;
 
-	int sphereCount = 10000;
-	int seed = 1;
+	int m_sphereCount = 10000;
+	int m_seed = 1;
 
 	// set from the command line to record a number of frames to a CSV and then close
-	int recordFrames = 0;
-	int recordWarmupFrames = 120;
-	std::string recordFile = "profiler-results.csv";
-	int framesRendered = 0;
+	int m_recordFrames = 0;
+	int m_recordWarmupFrames = 120;
+	std::string m_recordFile = "profiler-results.csv";
+	int m_framesRendered = 0;
 	
 	static constexpr float fixedTimeStep = 1.0f / 60.0f;
 	static constexpr int maxStepsPerFrame = 4;
-	float timeAccumulator = 0.0f;
-	int lastFrameStepCount = 0;
-	std::chrono::steady_clock::time_point lastUpdateTime;
+	float m_timeAccumulator = 0.0f;
+	int m_lastFrameStepCount = 0;
+	std::chrono::steady_clock::time_point m_lastUpdateTime;
 
-	IVec3 lockedMousePosition;
-	std::chrono::high_resolution_clock::time_point applicationStartTime;
-	unsigned int glutSphereList;
+	IVec3 m_lockedMousePosition;
+	std::chrono::high_resolution_clock::time_point m_applicationStartTime;
+	unsigned int m_glutSphereList;
 };
 

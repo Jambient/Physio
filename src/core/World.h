@@ -66,10 +66,10 @@ public:
 	std::vector<Entity> activeEntities;
 
 private:
-	std::queue<Entity> availableIndexes;
+	std::queue<Entity> m_availableIndexes;
 
-	std::vector<EntityIndexPair> entityPairs;
-	std::vector<CellRange> cellRanges;
+	std::vector<EntityIndexPair> m_entityPairs;
+	std::vector<CellRange> m_cellRanges;
 
-	ThreadPool threadPool;
+	ThreadPool m_threadPool;
 };

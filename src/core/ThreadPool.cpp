@@ -4,11 +4,11 @@
 
 ThreadPool::ThreadPool(int numThreads)
 {
-	stop = false;
+	m_stop = false;
 
 	for (int i = 0; i < numThreads; i++)
 	{
-		threads.emplace_back(
+		m_threads.emplace_back(
 			[this]
 			{
 				while (true)
@@ -16,17 +16,17 @@ ThreadPool::ThreadPool(int numThreads)
 					std::function<void()> task;
 
 					{
-						std::unique_lock<std::mutex> lock(queueMutex);
-						runCondition.wait(lock, [this]
+						std::unique_lock<std::mutex> lock(m_queueMutex);
+						m_runCondition.wait(lock, [this]
 						{
-							return stop || !tasks.empty();
+							return m_stop || !m_tasks.empty();
 						});
 
-						if (stop && tasks.empty())
+						if (m_stop && m_tasks.empty())
 							return;
 
-						task = std::move(tasks.front());
-						tasks.pop();
+						task = std::move(m_tasks.front());
+						m_tasks.pop();
 					}
 
 					task();
@@ -38,13 +38,13 @@ ThreadPool::ThreadPool(int numThreads)
 ThreadPool::~ThreadPool()
 {
 	{
-		std::lock_guard<std::mutex> lock(queueMutex);
-		stop = true;
+		std::lock_guard<std::mutex> lock(m_queueMutex);
+		m_stop = true;
 	}
 
-	runCondition.notify_all();
+	m_runCondition.notify_all();
 
-	for (std::thread& thread : threads)
+	for (std::thread& thread : m_threads)
 	{
 		thread.join();
 	}
