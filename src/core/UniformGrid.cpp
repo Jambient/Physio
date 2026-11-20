@@ -56,9 +56,9 @@ size_t UniformGrid::CellToID(const IVec3& cellPosition)
 IVec3 UniformGrid::IDToCell(size_t ID)
 {
 	return IVec3(
-		ID % (int)m_resolution.x,
-		(int)(ID / m_resolution.x) % (int)m_resolution.y,
-		ID / (m_resolution.x * m_resolution.y)
+		static_cast<int>(ID % m_resolution.x),
+		static_cast<int>(ID / m_resolution.x % m_resolution.y),
+		static_cast<int>(ID / (m_resolution.x * m_resolution.y))
 	);
 }
 

@@ -7,9 +7,6 @@ struct PhysicsConfig
 	// The cell size for each cell in the uniform grid
 	float gridSize = 4.0f;
 
-	// The dampening factor for resolution calculations
-	float dampening = 0.9f;
-
 	// The coefficient of restitution for resolution calculations
 	float restitution = 0.1f;
 

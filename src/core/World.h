@@ -4,16 +4,7 @@
 #include "PhysicsConfig.h"
 #include "UniformGrid.h"
 #include "ThreadPool.h"
-#include "ArenaResource.h"
 #include <queue>
-#include <thread>
-#include <mutex>
-
-enum class GeometryType
-{
-	BOX,
-	SPHERE
-};
 
 typedef std::pair<Entity, size_t> EntityIndexPair;
 
@@ -79,8 +70,6 @@ private:
 
 	std::vector<EntityIndexPair> entityPairs;
 	std::vector<CellRange> cellRanges;
-
-	std::mutex entityPairsMutex;
 
 	ThreadPool threadPool;
 };

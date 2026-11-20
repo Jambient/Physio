@@ -13,16 +13,16 @@ Application* g_app;
 // the main function. 
 int main(int argc, char* argv[]) 
 {
-    g_app = new Application(argc, argv);
+	g_app = new Application(argc, argv);
 
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
-    glutMainLoop();
+	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+	glutMainLoop();
 
-    delete g_app;
+	delete g_app;
 
-    ImGui_ImplOpenGL2_Shutdown();
-    ImGui_ImplGLUT_Shutdown();
-    ImGui::DestroyContext();
+	ImGui_ImplOpenGL2_Shutdown();
+	ImGui_ImplGLUT_Shutdown();
+	ImGui::DestroyContext();
 
-    return 0;
+	return 0;
 }

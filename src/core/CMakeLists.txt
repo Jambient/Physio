@@ -1,6 +1,5 @@
 # the simulation itself, with no rendering or windowing
 add_library(physio_core STATIC
-    ArenaResource.cpp
     MemoryTracker.cpp
     Profiler.cpp
     Scene.cpp
@@ -9,8 +8,6 @@ add_library(physio_core STATIC
     UniformGrid.cpp
     World.cpp
 
-    ArenaAllocator.h
-    ArenaResource.h
     Definitions.h
     IVec3.h
     MemoryTracker.h

@@ -49,4 +49,9 @@ void operator delete(void* ptr) noexcept
 
 	free(header);
 }
+
+void operator delete(void* ptr, const char*, int, const char*) noexcept
+{
+	::operator delete(ptr);
+}
 #endif // MEMORY_TRACKING

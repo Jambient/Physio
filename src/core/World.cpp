@@ -1,17 +1,9 @@
 #include "World.h"
 #include <stdexcept>
 #include <algorithm>
-#include <unordered_set>
-#include <concurrent_vector.h>
 #include "Profiler.h"
 
 #include "TrackerMacros.h"
-
-struct
-{
-	bool operator() (const EntityIndexPair& a, const EntityIndexPair& b) const { return a.second < b.second; }
-}
-entityPairLess;
 
 World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig), threadPool(20)
 {
@@ -21,12 +13,8 @@ World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig), thread
 	}
 	activeEntities.reserve(MAX_OBJECTS);
 
-	Vec3 minPos = Vec3(config.boundsMin.x, 0.0f, config.boundsMin.z);
-	Vec3 maxPos = Vec3(config.boundsMax.x, 50.0f, config.boundsMax.z);
-	grid = new UniformGrid(minPos, maxPos, config.gridSize);
-
-	entityPairs.reserve(activeEntities.size());
-	cellRanges.reserve(entityPairs.size() / 2);
+	// bounds are set at the start of every update
+	grid = new UniformGrid(Vec3(), Vec3(), config.gridSize);
 }
  
 World::~World()
@@ -83,6 +71,16 @@ void World::BuildGrid()
 {
 	PROFILE_SCOPE("Build Grid");
 
+	// the grid has to reach the highest sphere, or spheres above it never collide
+	float topY = 0.0f;
+	for (Entity entity : activeEntities)
+	{
+		topY = std::max(topY, positions[entity].y + radii[entity]);
+	}
+
+	grid->SetMinMax(Vec3(config.boundsMin.x, 0.0f, config.boundsMin.z), Vec3(config.boundsMax.x, topY, config.boundsMax.z));
+	grid->SetCellSize(config.gridSize);
+
 	ProcessAllChunks();
 
 	if (entityPairs.empty()) return;
@@ -92,12 +90,6 @@ void World::BuildGrid()
 
 void World::Update(float deltaTime)
 {
-	Vec3 minPos = Vec3(config.boundsMin.x, 0.0f, config.boundsMin.z);
-	Vec3 maxPos = Vec3(config.boundsMax.x, 50.0f, config.boundsMax.z);
-
-	grid->SetMinMax(minPos, maxPos);
-	grid->SetCellSize(config.gridSize);
-
 	BuildGrid();
 
 	std::vector<CollisionManifold> collisions;
@@ -271,15 +263,15 @@ void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 			Vec3 relativeVelocity = velocities[collision.entityA] - velocities[collision.entityB];
 
 			// Compute the relative velocity along the normal
-			float impulse = Vec3::Dot(relativeVelocity, collision.normal);
+			float normalVelocity = Vec3::Dot(relativeVelocity, collision.normal);
 
 			// Ignore collision if objects are moving away from each other
-			if (impulse > 0.0f) {
+			if (normalVelocity > 0.0f) {
 				continue;
 			}
 
-			// Compute the collision impulse scalar
-			float j = -(1.0f + config.restitution) * impulse * config.dampening;
+			// Hardcoded 0.5 because all spheres have equal mass
+			float j = -(1.0f + config.restitution) * normalVelocity * 0.5f;
 
 			velocities[collision.entityA] += collision.normal * j;
 			velocities[collision.entityB] -= collision.normal * j;
