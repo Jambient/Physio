@@ -1,0 +1,96 @@
+#include "ImpulseCache.h"
+#include <algorithm>
+#include "Profiler.h"
+
+#include "TrackerMacros.h"
+
+void ImpulseCache::Clear()
+{
+	m_starts.clear();
+	m_pairImpulses.clear();
+	m_planeImpulses.clear();
+}
+
+void ImpulseCache::Store(const std::vector<PaddedChunkCollisions>& chunks, const std::vector<uint32_t>& ids)
+{
+	PROFILE_SCOPE("Store Impulses");
+
+	const size_t sphereCount = ids.size();
+
+	m_planeImpulses.assign(sphereCount * planeCount, 0.0f);
+	m_starts.assign(sphereCount + 1, 0);
+
+	// counting sort of the pairs by their lower id
+	for (const PaddedChunkCollisions& chunk : chunks)
+	{
+		for (const CollisionManifold& collision : chunk.collisions)
+		{
+			if (collision.normalImpulse > 0.0f)
+			{
+				m_starts[std::min(ids[collision.sphereA], ids[collision.sphereB]) + 1]++;
+			}
+		}
+
+		for (const PlaneContact& contact : chunk.planeContacts)
+		{
+			m_planeImpulses[ids[contact.sphere] * planeCount + contact.plane] = contact.normalImpulse;
+		}
+	}
+
+	for (size_t id = 0; id < sphereCount; id++)
+	{
+		m_starts[id + 1] += m_starts[id];
+	}
+
+	m_cursors.assign(m_starts.begin(), m_starts.end() - 1);
+	m_pairImpulses.resize(m_starts[sphereCount]);
+
+	for (const PaddedChunkCollisions& chunk : chunks)
+	{
+		for (const CollisionManifold& collision : chunk.collisions)
+		{
+			if (collision.normalImpulse > 0.0f)
+			{
+				const uint32_t idA = ids[collision.sphereA];
+				const uint32_t idB = ids[collision.sphereB];
+				const uint32_t target = m_cursors[std::min(idA, idB)]++;
+				m_pairImpulses[target] = { std::max(idA, idB), collision.normalImpulse };
+			}
+		}
+	}
+}
+
+void ImpulseCache::Load(PaddedChunkCollisions& chunk, const std::vector<uint32_t>& ids) const
+{
+	for (CollisionManifold& collision : chunk.collisions)
+	{
+		collision.normalImpulse = FindPairImpulse(ids[collision.sphereA], ids[collision.sphereB]);
+	}
+
+	for (PlaneContact& contact : chunk.planeContacts)
+	{
+		const size_t index = static_cast<size_t>(ids[contact.sphere]) * planeCount + contact.plane;
+		contact.normalImpulse = index < m_planeImpulses.size() ? m_planeImpulses[index] : 0.0f;
+	}
+}
+
+float ImpulseCache::FindPairImpulse(uint32_t idA, uint32_t idB) const
+{
+	const uint32_t lowerId = std::min(idA, idB);
+	const uint32_t higherId = std::max(idA, idB);
+
+	// spheres added since the last step have nothing stored
+	if (static_cast<size_t>(lowerId) + 1 >= m_starts.size())
+	{
+		return 0.0f;
+	}
+
+	for (uint32_t i = m_starts[lowerId]; i < m_starts[lowerId + 1]; i++)
+	{
+		if (m_pairImpulses[i].otherId == higherId)
+		{
+			return m_pairImpulses[i].normalImpulse;
+		}
+	}
+	return 0.0f;
+}

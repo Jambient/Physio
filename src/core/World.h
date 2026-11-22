@@ -1,38 +1,13 @@
 #pragma once
 #include "Vec3.h"
+#include "Contacts.h"
+#include "ImpulseCache.h"
 #include "Definitions.h"
 #include "PhysicsConfig.h"
 #include "UniformGrid.h"
 #include "TaskScheduler.h"
 #include <cstdint>
 #include <vector>
-
-struct CollisionManifold
-{
-	uint32_t sphereA;
-	uint32_t sphereB;
-	Vec3 normal;
-};
-
-// planes are used for the walls and floor
-struct Plane
-{
-	Vec3 normal;
-	float distance;
-};
-
-struct PlaneContact
-{
-	uint32_t sphere;
-	uint32_t plane;
-};
-
-// padded to avoid false sharing
-struct alignas(64) PaddedChunkCollisions
-{
-	std::vector<CollisionManifold> collisions;
-	std::vector<PlaneContact> planeContacts;
-};
 
 class World
 {
@@ -62,6 +37,8 @@ private:
 	void BuildCollisions();
 	void IterateVelocities();
 	void IteratePositions();
+	float BounceVelocity(float normalVelocity) const;
+	void WarmStart();
 
 	void BuildCollisionsChunk(size_t chunk);
 	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, std::vector<CollisionManifold>& collisions);
@@ -90,8 +67,12 @@ private:
 	std::vector<Vec3> m_sortedVelocities;
 	std::vector<Vec3> m_sortedColors;
 
-	static const int planeCount = 5;
 	Plane m_planes[planeCount] = {};
+
+	std::vector<uint32_t> m_ids;
+	std::vector<uint32_t> m_sortedIds;
+
+	ImpulseCache m_impulseCache;
 
 	std::vector<PaddedChunkCollisions> m_chunkCollisions;
 	enki::TaskScheduler m_scheduler;

@@ -18,6 +18,7 @@ World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig)
 	positions.reserve(MAX_OBJECTS);
 	velocities.reserve(MAX_OBJECTS);
 	colors.reserve(MAX_OBJECTS);
+	m_ids.reserve(MAX_OBJECTS);
 
 	// bounds are set at the start of every update
 	grid = new UniformGrid(Vec3(), Vec3(), 2.0f * config.sphereRadius);
@@ -35,6 +36,9 @@ void World::AddSphere(const Vec3& position, const Vec3& velocity, const Vec3& co
 		throw std::runtime_error("Unable to add any more spheres");
 	}
 
+	// this is fine at the moment because spheres cannot be removed individually
+	m_ids.push_back(static_cast<uint32_t>(positions.size()));
+
 	positions.push_back(position);
 	velocities.push_back(velocity);
 	colors.push_back(color);
@@ -45,6 +49,8 @@ void World::Clear()
 	positions.clear();
 	velocities.clear();
 	colors.clear();
+	m_ids.clear();
+	m_impulseCache.Clear();
 }
 
 void World::BuildGrid()
@@ -92,6 +98,7 @@ void World::SortSpheres()
 	m_sortedPositions.resize(sphereCount);
 	m_sortedVelocities.resize(sphereCount);
 	m_sortedColors.resize(sphereCount);
+	m_sortedIds.resize(sphereCount);
 
 	for (size_t i = 0; i < sphereCount; i++)
 	{
@@ -99,11 +106,13 @@ void World::SortSpheres()
 		m_sortedPositions[target] = positions[i];
 		m_sortedVelocities[target] = velocities[i];
 		m_sortedColors[target] = colors[i];
+		m_sortedIds[target] = m_ids[i];
 	}
 
 	positions.swap(m_sortedPositions);
 	velocities.swap(m_sortedVelocities);
 	colors.swap(m_sortedColors);
+	m_ids.swap(m_sortedIds);
 }
 
 void World::Update(float deltaTime)
@@ -184,52 +193,115 @@ void World::BuildCollisionsChunk(size_t chunk)
 	const size_t end = std::min(start + collisionChunkSize, positions.size());
 	BuildCollisionsForRange(start, end, m_chunkCollisions[chunk].collisions);
 	BuildPlaneContactsForRange(start, end, m_chunkCollisions[chunk].planeContacts);
+
+	if (config.warmStarting)
+	{
+		m_impulseCache.Load(m_chunkCollisions[chunk], m_ids);
+	}
 }
 
 void World::IterateVelocities()
 {
 	PROFILE_SCOPE("Iterate Velocities");
 
+	// reduce jitter by calculating resitution bounce once before impulses
+	for (PaddedChunkCollisions& chunk : m_chunkCollisions)
+	{
+		for (CollisionManifold& collision : chunk.collisions)
+		{
+			const Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
+			collision.targetVelocity = BounceVelocity(Vec3::Dot(relativeVelocity, collision.normal));
+		}
+
+		for (PlaneContact& contact : chunk.planeContacts)
+		{
+			contact.targetVelocity = BounceVelocity(Vec3::Dot(velocities[contact.sphere], m_planes[contact.plane].normal));
+		}
+	}
+
+	if (config.warmStarting)
+	{
+		WarmStart();
+	}
+
 	for (int i = 0; i < config.velocityIterations; ++i)
 	{
-		for (const PaddedChunkCollisions& chunk : m_chunkCollisions)
+		for (PaddedChunkCollisions& chunk : m_chunkCollisions)
 		{
 			// other spheres
-			for (const CollisionManifold& collision : chunk.collisions)
+			for (CollisionManifold& collision : chunk.collisions)
 			{
 				Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
 
 				// compute the relative velocity along the normal
 				float normalVelocity = Vec3::Dot(relativeVelocity, collision.normal);
 
-				// ignore collision if objects are moving away from each other
-				if (normalVelocity > 0.0f) {
-					continue;
-				}
-
 				// hardcoded 0.5 because all spheres have equal mass
-				float j = -(1.0f + config.restitution) * normalVelocity * 0.5f;
+				float impulse = (collision.targetVelocity - normalVelocity) * 0.5f;
 
-				velocities[collision.sphereA] += collision.normal * j;
-				velocities[collision.sphereB] -= collision.normal * j;
+				// the total can be reduced but a contact can only ever push
+				const float oldImpulse = collision.normalImpulse;
+				collision.normalImpulse = std::max(oldImpulse + impulse, 0.0f);
+				impulse = collision.normalImpulse - oldImpulse;
+
+				velocities[collision.sphereA] += collision.normal * impulse;
+				velocities[collision.sphereB] -= collision.normal * impulse;
 			}
 
 			// walls and floors
-			for (const PlaneContact& contact : chunk.planeContacts)
+			for (PlaneContact& contact : chunk.planeContacts)
 			{
 				const Vec3& normal = m_planes[contact.plane].normal;
 				float normalVelocity = Vec3::Dot(velocities[contact.sphere], normal);
 
-				if (normalVelocity > 0.0f) {
-					continue;
-				}
+				// the plane does not move so the sphere takes the whole impulse
+				float impulse = contact.targetVelocity - normalVelocity;
 
-				float j = -(1.0f + config.restitution) * normalVelocity;
+				const float oldImpulse = contact.normalImpulse;
+				contact.normalImpulse = std::max(oldImpulse + impulse, 0.0f);
+				impulse = contact.normalImpulse - oldImpulse;
 
-				velocities[contact.sphere] += normal * j;
+				velocities[contact.sphere] += normal * impulse;
 			}
 		}
 	}
+
+	if (config.warmStarting)
+	{
+		m_impulseCache.Store(m_chunkCollisions, m_ids);
+	}
+	else
+	{
+		m_impulseCache.Clear();
+	}
+}
+
+void World::WarmStart()
+{
+	PROFILE_SCOPE("Warm Start");
+
+	for (const PaddedChunkCollisions& chunk : m_chunkCollisions)
+	{
+		for (const CollisionManifold& collision : chunk.collisions)
+		{
+			velocities[collision.sphereA] += collision.normal * collision.normalImpulse;
+			velocities[collision.sphereB] -= collision.normal * collision.normalImpulse;
+		}
+
+		for (const PlaneContact& contact : chunk.planeContacts)
+		{
+			velocities[contact.sphere] += m_planes[contact.plane].normal * contact.normalImpulse;
+		}
+	}
+}
+
+float World::BounceVelocity(float normalVelocity) const
+{
+	if (normalVelocity < -config.restitutionThreshold)
+	{
+		return -config.restitution * normalVelocity;
+	}
+	return 0.0f;
 }
 
 void World::IteratePositions()
@@ -295,7 +367,7 @@ void World::BuildPlaneContactsForRange(size_t startIndex, size_t endIndex, std::
 		{
 			if (Vec3::Dot(positions[i], m_planes[plane].normal) - radius < m_planes[plane].distance)
 			{
-				planeContacts.push_back({ static_cast<uint32_t>(i), plane });
+				planeContacts.push_back({ static_cast<uint32_t>(i), plane, 0.0f, 0.0f });
 			}
 		}
 	}
@@ -310,7 +382,7 @@ void World::TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t fir
 		const Vec3 delta = position - spherePositions[other];
 		if (Vec3::Dot(delta, delta) < diameterSquared)
 		{
-			collisions.push_back({ sphere, other, delta.normalized() });
+			collisions.push_back({ sphere, other, delta.normalized(), 0.0f, 0.0f });
 		}
 	}
 }

@@ -1,5 +1,6 @@
 # the simulation itself, with no rendering or windowing
 add_library(physio_core STATIC
+    ImpulseCache.cpp
     MemoryTracker.cpp
     Profiler.cpp
     Scene.cpp
@@ -7,7 +8,9 @@ add_library(physio_core STATIC
     UniformGrid.cpp
     World.cpp
 
+    Contacts.h
     Definitions.h
+    ImpulseCache.h
     IVec3.h
     MemoryTracker.h
     PhysicsConfig.h

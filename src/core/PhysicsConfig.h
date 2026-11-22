@@ -10,6 +10,12 @@ struct PhysicsConfig
 	// The coefficient of restitution for resolution calculations
 	float restitution = 0.1f;
 
+	// Helps reduce jitter. Collisions closing slower than this do not bounce
+	float restitutionThreshold = 1.0f;
+
+	// Start each contact with the impulse it ended on last step
+	bool warmStarting = true;
+
 	// Amount of times the velocity resolution will be run per object
 	int velocityIterations = 3;
 
