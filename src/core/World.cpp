@@ -108,63 +108,34 @@ void World::SortSpheres()
 
 void World::Update(float deltaTime)
 {
+	ApplyGravity(deltaTime);
+
 	BuildGrid();
 	BuildCollisions();
 
 	IterateVelocities();
+	IntegratePositions(deltaTime);
 	IteratePositions();
-	IntegrateEntities(deltaTime);
 }
 
-void World::IntegrateEntities(float deltaTime)
+void World::ApplyGravity(float deltaTime)
 {
-	PROFILE_SCOPE("Integrate Entities");
+	PROFILE_SCOPE("Apply Gravity");
 
-	const float floorY = 0.0f;
-	const float dampening = 0.7f;
-	const float radius = config.sphereRadius;
+	const float gravityStep = config.gravity * deltaTime;
+	for (Vec3& velocity : velocities)
+	{
+		velocity.y += gravityStep;
+	}
+}
 
-	// walls are moved in by the radius so the sphere surface touches them
-	const float minXBound = config.boundsMin.x + radius;
-	const float maxXBound = config.boundsMax.x - radius;
-	const float minZBound = config.boundsMin.z + radius;
-	const float maxZBound = config.boundsMax.z - radius;
+void World::IntegratePositions(float deltaTime)
+{
+	PROFILE_SCOPE("Integrate Positions");
 
 	for (size_t i = 0; i < positions.size(); i++)
 	{
-		Vec3& position = positions[i];
-		Vec3& velocity = velocities[i];
-
-		velocity.y += config.gravity * deltaTime;
-		position += velocity * deltaTime;
-
-		if (position.y - radius < floorY)
-		{
-			position.y = floorY + radius;
-			velocity.y = -velocity.y * dampening;
-		}
-
-		if (position.x < minXBound)
-		{
-			position.x = minXBound;
-			velocity.x = -velocity.x * dampening;
-		}
-		else if (position.x > maxXBound)
-		{
-			position.x = maxXBound;
-			velocity.x = -velocity.x * dampening;
-		}
-
-		if (position.z < minZBound)
-		{
-			position.z = minZBound;
-			velocity.z = -velocity.z * dampening;
-		}
-		else if (position.z > maxZBound)
-		{
-			position.z = maxZBound;
-			velocity.z = -velocity.z * dampening;
-		}
+		positions[i] += velocities[i] * deltaTime;
 	}
 }
 
@@ -172,11 +143,20 @@ void World::BuildCollisions()
 {
 	PROFILE_SCOPE("Build Collisions");
 
+	m_planes[0] = { Vec3(0.0f, 1.0f, 0.0f), 0.0f };
+	m_planes[1] = { Vec3(1.0f, 0.0f, 0.0f), config.boundsMin.x };
+	m_planes[2] = { Vec3(-1.0f, 0.0f, 0.0f), -config.boundsMax.x };
+	m_planes[3] = { Vec3(0.0f, 0.0f, 1.0f), config.boundsMin.z };
+	m_planes[4] = { Vec3(0.0f, 0.0f, -1.0f), -config.boundsMax.z };
+
 	const size_t chunkCount = (positions.size() + collisionChunkSize - 1) / collisionChunkSize;
 
 	m_chunkCollisions.resize(chunkCount);
 	for (PaddedChunkCollisions& chunk : m_chunkCollisions)
+	{
 		chunk.collisions.clear();
+		chunk.planeContacts.clear();
+	}
 
 	if (chunkCount > 0)
 	{
@@ -203,6 +183,7 @@ void World::BuildCollisionsChunk(size_t chunk)
 	const size_t start = chunk * collisionChunkSize;
 	const size_t end = std::min(start + collisionChunkSize, positions.size());
 	BuildCollisionsForRange(start, end, m_chunkCollisions[chunk].collisions);
+	BuildPlaneContactsForRange(start, end, m_chunkCollisions[chunk].planeContacts);
 }
 
 void World::IterateVelocities()
@@ -213,6 +194,7 @@ void World::IterateVelocities()
 	{
 		for (const PaddedChunkCollisions& chunk : m_chunkCollisions)
 		{
+			// other spheres
 			for (const CollisionManifold& collision : chunk.collisions)
 			{
 				Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
@@ -231,6 +213,21 @@ void World::IterateVelocities()
 				velocities[collision.sphereA] += collision.normal * j;
 				velocities[collision.sphereB] -= collision.normal * j;
 			}
+
+			// walls and floors
+			for (const PlaneContact& contact : chunk.planeContacts)
+			{
+				const Vec3& normal = m_planes[contact.plane].normal;
+				float normalVelocity = Vec3::Dot(velocities[contact.sphere], normal);
+
+				if (normalVelocity > 0.0f) {
+					continue;
+				}
+
+				float j = -(1.0f + config.restitution) * normalVelocity;
+
+				velocities[contact.sphere] += normal * j;
+			}
 		}
 	}
 }
@@ -245,6 +242,7 @@ void World::IteratePositions()
 	{
 		for (const PaddedChunkCollisions& chunk : m_chunkCollisions)
 		{
+			// other spheres
 			for (const CollisionManifold& collision : chunk.collisions)
 			{
 				const uint32_t a = collision.sphereA;
@@ -266,6 +264,38 @@ void World::IteratePositions()
 
 				positions[a] += correction * 0.5f;
 				positions[b] -= correction * 0.5f;
+			}
+
+			// walls and floors
+			for (const PlaneContact& contact : chunk.planeContacts)
+			{
+				const Plane& plane = m_planes[contact.plane];
+				float penetration = plane.distance + config.sphereRadius - Vec3::Dot(positions[contact.sphere], plane.normal);
+
+				if (penetration <= 0.0f)
+				{
+					continue;
+				}
+
+				float correctedPenetration = std::max(penetration - 0.01f, 0.0f);
+
+				positions[contact.sphere] += plane.normal * (correctedPenetration * config.positionCorrection);
+			}
+		}
+	}
+}
+
+void World::BuildPlaneContactsForRange(size_t startIndex, size_t endIndex, std::vector<PlaneContact>& planeContacts)
+{
+	const float radius = config.sphereRadius;
+
+	for (size_t i = startIndex; i < endIndex; ++i)
+	{
+		for (uint32_t plane = 0; plane < planeCount; ++plane)
+		{
+			if (Vec3::Dot(positions[i], m_planes[plane].normal) - radius < m_planes[plane].distance)
+			{
+				planeContacts.push_back({ static_cast<uint32_t>(i), plane });
 			}
 		}
 	}

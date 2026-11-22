@@ -14,10 +14,24 @@ struct CollisionManifold
 	Vec3 normal;
 };
 
+// planes are used for the walls and floor
+struct Plane
+{
+	Vec3 normal;
+	float distance;
+};
+
+struct PlaneContact
+{
+	uint32_t sphere;
+	uint32_t plane;
+};
+
 // padded to avoid false sharing
 struct alignas(64) PaddedChunkCollisions
 {
 	std::vector<CollisionManifold> collisions;
+	std::vector<PlaneContact> planeContacts;
 };
 
 class World
@@ -43,13 +57,15 @@ private:
 
 	void BuildGrid();
 	void SortSpheres();
-	void IntegrateEntities(float deltaTime);
+	void ApplyGravity(float deltaTime);
+	void IntegratePositions(float deltaTime);
 	void BuildCollisions();
 	void IterateVelocities();
 	void IteratePositions();
 
 	void BuildCollisionsChunk(size_t chunk);
 	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, std::vector<CollisionManifold>& collisions);
+	void BuildPlaneContactsForRange(size_t startIndex, size_t endIndex, std::vector<PlaneContact>& planeContacts);
 	static void TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t first, uint32_t last, float diameterSquared, std::vector<CollisionManifold>& collisions);
 
 public:
@@ -73,6 +89,9 @@ private:
 	std::vector<Vec3> m_sortedPositions;
 	std::vector<Vec3> m_sortedVelocities;
 	std::vector<Vec3> m_sortedColors;
+
+	static const int planeCount = 5;
+	Plane m_planes[planeCount] = {};
 
 	std::vector<PaddedChunkCollisions> m_chunkCollisions;
 	enki::TaskScheduler m_scheduler;
