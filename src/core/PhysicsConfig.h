@@ -19,8 +19,8 @@ struct PhysicsConfig
 	// The percentage of the penetration depth that will be fixed
 	float positionCorrection = 0.2f;
 
-	// The number of threads allocated for building collisions
-	int buildCollisionsThreads = static_cast<int>(std::thread::hardware_concurrency());
+	// The number of threads that run the physics, this is only read once
+	int threadCount = static_cast<int>(std::thread::hardware_concurrency());
 
 	// The gravity constant in the simulation
 	float gravity = -19.81f;

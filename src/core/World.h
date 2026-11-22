@@ -3,7 +3,7 @@
 #include "Definitions.h"
 #include "PhysicsConfig.h"
 #include "UniformGrid.h"
-#include "ThreadPool.h"
+#include "TaskScheduler.h"
 #include <cstdint>
 #include <vector>
 
@@ -12,6 +12,12 @@ struct CollisionManifold
 	uint32_t sphereA;
 	uint32_t sphereB;
 	Vec3 normal;
+};
+
+// padded to avoid false sharing
+struct alignas(64) PaddedChunkCollisions
+{
+	std::vector<CollisionManifold> collisions;
 };
 
 class World
@@ -28,6 +34,13 @@ public:
 	void Update(float deltaTime);
 
 private:
+	// collision checking task for enki
+	struct CollisionTaskSet : enki::ITaskSet
+	{
+		World* world = nullptr;
+		void ExecuteRange(enki::TaskSetPartition range, uint32_t threadNumber) override;
+	};
+
 	void BuildGrid();
 	void SortSpheres();
 	void IntegrateEntities(float deltaTime);
@@ -35,6 +48,7 @@ private:
 	void IterateVelocities();
 	void IteratePositions();
 
+	void BuildCollisionsChunk(size_t chunk);
 	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, std::vector<CollisionManifold>& collisions);
 	static void TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t first, uint32_t last, float diameterSquared, std::vector<CollisionManifold>& collisions);
 
@@ -60,8 +74,7 @@ private:
 	std::vector<Vec3> m_sortedVelocities;
 	std::vector<Vec3> m_sortedColors;
 
-	std::vector<std::vector<CollisionManifold>> m_threadCollisions;
-	std::vector<std::future<void>> m_futures;
-
-	ThreadPool m_threadPool;
+	std::vector<PaddedChunkCollisions> m_chunkCollisions;
+	enki::TaskScheduler m_scheduler;
+	CollisionTaskSet m_collisionTask;
 };

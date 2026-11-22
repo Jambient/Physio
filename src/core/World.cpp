@@ -5,10 +5,16 @@
 
 #include "TrackerMacros.h"
 
+// the amount of spheres in each chunk
+static const size_t collisionChunkSize = 128;
+
 static const int forwardRows[4][2] = { { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } };
 
-World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig), m_threadPool(20)
+World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig)
 {
+	m_scheduler.Initialize(static_cast<uint32_t>(std::max(1, config.threadCount)));
+	m_collisionTask.world = this;
+
 	positions.reserve(MAX_OBJECTS);
 	velocities.reserve(MAX_OBJECTS);
 	colors.reserve(MAX_OBJECTS);
@@ -166,31 +172,37 @@ void World::BuildCollisions()
 {
 	PROFILE_SCOPE("Build Collisions");
 
-	const size_t numThreads = config.buildCollisionsThreads;
-	
-	m_threadCollisions.resize(numThreads);
-	for (std::vector<CollisionManifold>& collisions : m_threadCollisions)
-		collisions.clear();
+	const size_t chunkCount = (positions.size() + collisionChunkSize - 1) / collisionChunkSize;
 
-	const size_t chunkSize = (positions.size() + numThreads - 1) / numThreads;
+	m_chunkCollisions.resize(chunkCount);
+	for (PaddedChunkCollisions& chunk : m_chunkCollisions)
+		chunk.collisions.clear();
 
-	m_futures.clear();
-
-	for (size_t t = 0; t < numThreads; ++t)
+	if (chunkCount > 0)
 	{
-		const size_t start = t * chunkSize;
-		const size_t end = std::min(start + chunkSize, positions.size());
-		if (start >= end) break;
-
-		m_futures.push_back(m_threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, std::ref(m_threadCollisions[t])));
+		m_collisionTask.m_SetSize = static_cast<uint32_t>(chunkCount);
+		m_scheduler.AddTaskSetToPipe(&m_collisionTask);
+		m_scheduler.WaitforTask(&m_collisionTask);
 	}
 
-	for (std::future<void>& future : m_futures)
-		future.get();
-
 	lastCollisionCount = 0;
-	for (const std::vector<CollisionManifold>& collisions : m_threadCollisions)
-		lastCollisionCount += collisions.size();
+	for (const PaddedChunkCollisions& chunk : m_chunkCollisions)
+		lastCollisionCount += chunk.collisions.size();
+}
+
+void World::CollisionTaskSet::ExecuteRange(enki::TaskSetPartition range, uint32_t threadNumber)
+{
+	for (uint32_t chunk = range.start; chunk < range.end; chunk++)
+	{
+		world->BuildCollisionsChunk(chunk);
+	}
+}
+
+void World::BuildCollisionsChunk(size_t chunk)
+{
+	const size_t start = chunk * collisionChunkSize;
+	const size_t end = std::min(start + collisionChunkSize, positions.size());
+	BuildCollisionsForRange(start, end, m_chunkCollisions[chunk].collisions);
 }
 
 void World::IterateVelocities()
@@ -199,9 +211,9 @@ void World::IterateVelocities()
 
 	for (int i = 0; i < config.velocityIterations; ++i)
 	{
-		for (const std::vector<CollisionManifold>& collisions : m_threadCollisions)
+		for (const PaddedChunkCollisions& chunk : m_chunkCollisions)
 		{
-			for (const CollisionManifold& collision : collisions)
+			for (const CollisionManifold& collision : chunk.collisions)
 			{
 				Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
 
@@ -231,9 +243,9 @@ void World::IteratePositions()
 
 	for (int i = 0; i < config.positionIterations; ++i)
 	{
-		for (const std::vector<CollisionManifold>& collisions : m_threadCollisions)
+		for (const PaddedChunkCollisions& chunk : m_chunkCollisions)
 		{
-			for (const CollisionManifold& collision : collisions)
+			for (const CollisionManifold& collision : chunk.collisions)
 			{
 				const uint32_t a = collision.sphereA;
 				const uint32_t b = collision.sphereB;

@@ -4,6 +4,18 @@ include(FetchContent)
 
 find_package(OpenGL REQUIRED)
 
+# enkiTS task scheduler
+set(ENKITS_BUILD_C_INTERFACE OFF)
+set(ENKITS_BUILD_EXAMPLES OFF)
+
+FetchContent_Declare(enkiTS
+    URL https://github.com/dougbinks/enkiTS/archive/refs/tags/v1.12.tar.gz
+    URL_HASH SHA256=8373b6199d56816bd3ba58432eae74e2ebd5afcfdffb723073cc34730b189fd5
+    SYSTEM
+    EXCLUDE_FROM_ALL
+)
+FetchContent_MakeAvailable(enkiTS)
+
 # freeglut (TODO: replace later)
 set(FREEGLUT_BUILD_SHARED_LIBS OFF)
 set(FREEGLUT_BUILD_STATIC_LIBS ON)

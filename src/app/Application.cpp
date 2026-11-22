@@ -356,7 +356,6 @@ void Application::DrawUI()
 	ImGui::SliderInt("Velocity Iterations", &m_world->config.velocityIterations, 1, 20);
 	ImGui::SliderInt("Position Iterations", &m_world->config.positionIterations, 0, 20);
 	ImGui::SliderFloat("Position Correction Percentage", &m_world->config.positionCorrection, 0.0f, 1.0f, "%.2f");
-	ImGui::SliderInt("Build Collisions Thread Count", &m_world->config.buildCollisionsThreads, 1, 20);
 	ImGui::SliderFloat("Gravity", &m_world->config.gravity, -50.0f, 0.0f, "%.2f");
 	ImGui::End();
 

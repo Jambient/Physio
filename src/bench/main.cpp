@@ -137,7 +137,7 @@ ScenarioResult RunScenario(const Scenario& scenario, const BenchOptions& options
 	profiler.Clear();
 
 	PhysicsConfig config;
-	config.buildCollisionsThreads = scenario.threadCount;
+	config.threadCount = scenario.threadCount;
 
 	auto world = std::make_unique<World>(config);
 	SpawnSpheres(*world, scenario.sphereCount, options.seed);
