@@ -103,12 +103,10 @@ void World::SortSpheres()
 void World::Update(float deltaTime)
 {
 	BuildGrid();
+	BuildCollisions();
 
-	std::vector<CollisionManifold> collisions;
-	BuildCollisions(collisions);
-
-	IterateVelocities(collisions);
-	IteratePositions(collisions);
+	IterateVelocities();
+	IteratePositions();
 	IntegrateEntities(deltaTime);
 }
 
@@ -164,17 +162,19 @@ void World::IntegrateEntities(float deltaTime)
 	}
 }
 
-void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
+void World::BuildCollisions()
 {
 	PROFILE_SCOPE("Build Collisions");
 
 	const size_t numThreads = config.buildCollisionsThreads;
-	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
+	
+	m_threadCollisions.resize(numThreads);
+	for (std::vector<CollisionManifold>& collisions : m_threadCollisions)
+		collisions.clear();
 
 	const size_t chunkSize = (positions.size() + numThreads - 1) / numThreads;
 
-	std::vector<std::future<void>> futures;
-	futures.reserve(numThreads);
+	m_futures.clear();
 
 	for (size_t t = 0; t < numThreads; ++t)
 	{
@@ -182,52 +182,48 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 		const size_t end = std::min(start + chunkSize, positions.size());
 		if (start >= end) break;
 
-		futures.push_back(m_threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions)));
+		m_futures.push_back(m_threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, std::ref(m_threadCollisions[t])));
 	}
 
-	for (auto& future : futures)
+	for (std::future<void>& future : m_futures)
 		future.get();
 
-	// Merge
-	size_t totalCollisions = 0;
-	for (auto& vec : threadCollisions)
-		totalCollisions += vec.size();
-
-	lastCollisionCount = totalCollisions;
-	collisions.reserve(totalCollisions);
-
-	for (auto& vec : threadCollisions)
-		std::move(vec.begin(), vec.end(), std::back_inserter(collisions));
+	lastCollisionCount = 0;
+	for (const std::vector<CollisionManifold>& collisions : m_threadCollisions)
+		lastCollisionCount += collisions.size();
 }
 
-void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
+void World::IterateVelocities()
 {
 	PROFILE_SCOPE("Iterate Velocities");
 
 	for (int i = 0; i < config.velocityIterations; ++i)
 	{
-		for (const CollisionManifold& collision : collisions)
+		for (const std::vector<CollisionManifold>& collisions : m_threadCollisions)
 		{
-			Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
+			for (const CollisionManifold& collision : collisions)
+			{
+				Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
 
-			// compute the relative velocity along the normal
-			float normalVelocity = Vec3::Dot(relativeVelocity, collision.normal);
+				// compute the relative velocity along the normal
+				float normalVelocity = Vec3::Dot(relativeVelocity, collision.normal);
 
-			// ignore collision if objects are moving away from each other
-			if (normalVelocity > 0.0f) {
-				continue;
+				// ignore collision if objects are moving away from each other
+				if (normalVelocity > 0.0f) {
+					continue;
+				}
+
+				// hardcoded 0.5 because all spheres have equal mass
+				float j = -(1.0f + config.restitution) * normalVelocity * 0.5f;
+
+				velocities[collision.sphereA] += collision.normal * j;
+				velocities[collision.sphereB] -= collision.normal * j;
 			}
-
-			// hardcoded 0.5 because all spheres have equal mass
-			float j = -(1.0f + config.restitution) * normalVelocity * 0.5f;
-
-			velocities[collision.sphereA] += collision.normal * j;
-			velocities[collision.sphereB] -= collision.normal * j;
 		}
 	}
 }
 
-void World::IteratePositions(std::vector<CollisionManifold>& collisions)
+void World::IteratePositions()
 {
 	PROFILE_SCOPE("Iterate Positions");
 
@@ -235,27 +231,30 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 
 	for (int i = 0; i < config.positionIterations; ++i)
 	{
-		for (const CollisionManifold& collision : collisions)
+		for (const std::vector<CollisionManifold>& collisions : m_threadCollisions)
 		{
-			const uint32_t a = collision.sphereA;
-			const uint32_t b = collision.sphereB;
-
-			Vec3 delta = positions[a] - positions[b];
-			float distance = delta.magnitude();
-
-			float penetration = diameter - distance;
-
-			if (penetration <= 0.0f)
+			for (const CollisionManifold& collision : collisions)
 			{
-				continue;
+				const uint32_t a = collision.sphereA;
+				const uint32_t b = collision.sphereB;
+
+				Vec3 delta = positions[a] - positions[b];
+				float distance = delta.magnitude();
+
+				float penetration = diameter - distance;
+
+				if (penetration <= 0.0f)
+				{
+					continue;
+				}
+
+				float correctedPenetration = std::max(penetration - 0.01f, 0.0f);
+
+				Vec3 correction = collision.normal * (correctedPenetration * config.positionCorrection);
+
+				positions[a] += correction * 0.5f;
+				positions[b] -= correction * 0.5f;
 			}
-
-			float correctedPenetration = std::max(penetration - 0.01f, 0.0f);
-
-			Vec3 correction = collision.normal * (correctedPenetration * config.positionCorrection);
-
-			positions[a] += correction * 0.5f;
-			positions[b] -= correction * 0.5f;
 		}
 	}
 }
@@ -274,11 +273,8 @@ void World::TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t fir
 	}
 }
 
-void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions)
+void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, std::vector<CollisionManifold>& collisions)
 {
-	auto& local = threadCollisions[threadIndex];
-	local.reserve((endIndex - startIndex) * 8);
-
 	const float diameter = 2.0f * config.sphereRadius;
 	const float diameterSquared = diameter * diameter;
 
@@ -298,7 +294,7 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 		const int rowStart = cell.y * resolution.x + cell.z * layerSize;
 		
 		// testing spheres within its own cell
-		TestRange(spherePositions, sphere, sphere + 1, cellStarts[rowStart + maxX + 1], diameterSquared, local);
+		TestRange(spherePositions, sphere, sphere + 1, cellStarts[rowStart + maxX + 1], diameterSquared, collisions);
 
 		for (const auto& row : forwardRows)
 		{
@@ -308,7 +304,7 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 				continue;
 
 			const int neighbourRowStart = y * resolution.x + z * layerSize;
-			TestRange(spherePositions, sphere, cellStarts[neighbourRowStart + minX], cellStarts[neighbourRowStart + maxX + 1], diameterSquared, local);
+			TestRange(spherePositions, sphere, cellStarts[neighbourRowStart + minX], cellStarts[neighbourRowStart + maxX + 1], diameterSquared, collisions);
 		}
 	}
 }

@@ -31,11 +31,11 @@ private:
 	void BuildGrid();
 	void SortSpheres();
 	void IntegrateEntities(float deltaTime);
-	void BuildCollisions(std::vector<CollisionManifold>& collisions);
-	void IterateVelocities(std::vector<CollisionManifold>& collisions);
-	void IteratePositions(std::vector<CollisionManifold>& collisions);
+	void BuildCollisions();
+	void IterateVelocities();
+	void IteratePositions();
 
-	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions);
+	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, std::vector<CollisionManifold>& collisions);
 	static void TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t first, uint32_t last, float diameterSquared, std::vector<CollisionManifold>& collisions);
 
 public:
@@ -59,6 +59,9 @@ private:
 	std::vector<Vec3> m_sortedPositions;
 	std::vector<Vec3> m_sortedVelocities;
 	std::vector<Vec3> m_sortedColors;
+
+	std::vector<std::vector<CollisionManifold>> m_threadCollisions;
+	std::vector<std::future<void>> m_futures;
 
 	ThreadPool m_threadPool;
 };
