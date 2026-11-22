@@ -8,30 +8,7 @@ ThreadPool::ThreadPool(int numThreads)
 
 	for (int i = 0; i < numThreads; i++)
 	{
-		m_threads.emplace_back(
-			[this]
-			{
-				while (true)
-				{
-					std::function<void()> task;
-
-					{
-						std::unique_lock<std::mutex> lock(m_queueMutex);
-						m_runCondition.wait(lock, [this]
-						{
-							return m_stop || !m_tasks.empty();
-						});
-
-						if (m_stop && m_tasks.empty())
-							return;
-
-						task = std::move(m_tasks.front());
-						m_tasks.pop();
-					}
-
-					task();
-				}
-			});
+		m_threads.emplace_back(&ThreadPool::WorkerLoop, this);
 	}
 }
 
@@ -47,5 +24,31 @@ ThreadPool::~ThreadPool()
 	for (std::thread& thread : m_threads)
 	{
 		thread.join();
+	}
+}
+
+void ThreadPool::WorkerLoop()
+{
+	while (true)
+	{
+		std::function<void()> task;
+
+		{
+			std::unique_lock<std::mutex> lock(m_queueMutex);
+
+			// loops because a wait can return without being notified
+			while (!m_stop && m_tasks.empty())
+			{
+				m_runCondition.wait(lock);
+			}
+
+			if (m_stop && m_tasks.empty())
+				return;
+
+			task = std::move(m_tasks.front());
+			m_tasks.pop();
+		}
+
+		task();
 	}
 }

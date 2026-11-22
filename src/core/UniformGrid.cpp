@@ -1,4 +1,5 @@
 #include "UniformGrid.h"
+#include <algorithm>
 
 #include "TrackerMacros.h"
 
@@ -38,14 +39,24 @@ void UniformGrid::SetMinMax(const Vec3& minPos, const Vec3& maxPos)
 
 void UniformGrid::SetCellSize(float newCellSize)
 {
-	resolution = IVec3(static_cast<int>(ceil(worldSize.x / newCellSize)), static_cast<int>(ceil(worldSize.y / newCellSize)), static_cast<int>(ceil(worldSize.z / newCellSize)));
+	// at least one cell on each axis, even for an empty world
+	resolution = IVec3(
+		std::max(1, static_cast<int>(ceil(worldSize.x / newCellSize))),
+		std::max(1, static_cast<int>(ceil(worldSize.y / newCellSize))),
+		std::max(1, static_cast<int>(ceil(worldSize.z / newCellSize)))
+	);
 	cellSize = newCellSize;
 }
 
 IVec3 UniformGrid::WorldToCell(const Vec3& worldPosition)
 {
+	// clamped so positions outside the grid land in the nearest edge cell
 	Vec3 relative = (worldPosition - minPosition) / cellSize;
-	return IVec3(static_cast<int>(floor(relative.x)), static_cast<int>(floor(relative.y)), static_cast<int>(floor(relative.z)));
+	return IVec3(
+		std::clamp(static_cast<int>(floor(relative.x)), 0, resolution.x - 1),
+		std::clamp(static_cast<int>(floor(relative.y)), 0, resolution.y - 1),
+		std::clamp(static_cast<int>(floor(relative.z)), 0, resolution.z - 1)
+	);
 }
 
 size_t UniformGrid::CellToID(const IVec3& cellPosition)

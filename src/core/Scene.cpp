@@ -24,10 +24,9 @@ void SpawnSpheres(World& world, int sphereCount, uint32_t seed)
 		const float z = spawnZ(rng);
 
 		Vec3 position = Vec3(x, y, z);
-		float radius = 0.5f;
 		Vec3 velocity = Vec3(spawnVelocityX(rng), 0.0f, 0.0f);
 		Vec3 color = Vec3(0.1f, 0.1f, 1.0f);
 
-		world.CreateEntity(position, radius, velocity, color);
+		world.AddSphere(position, velocity, color);
 	}
 }

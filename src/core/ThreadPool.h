@@ -19,6 +19,8 @@ public:
 	auto enqueue(F&& f, Args&&... args);
 
 private:
+	void WorkerLoop();
+
 	std::vector<std::thread> m_threads;
 	std::queue<std::function<void()>> m_tasks;
 	std::mutex m_queueMutex;

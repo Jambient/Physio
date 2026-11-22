@@ -133,9 +133,9 @@ void Application::KeyboardDown(unsigned char key, int x, int y)
 
 	if (key == ' ')
 	{
-		for (Entity entity : m_world->activeEntities)
+		for (Vec3& velocity : m_world->velocities)
 		{
-			m_world->velocities[entity].y += 10.0f;
+			velocity.y += 10.0f;
 		}
 	}
 }
@@ -353,13 +353,10 @@ void Application::DrawUI()
 	ImGui::End();
 
 	ImGui::Begin("Physics Settings");
-	ImGui::SliderFloat("Grid Size", &m_world->config.gridSize, 0.5f, 20.0f, "%.1f");
 	ImGui::SliderInt("Velocity Iterations", &m_world->config.velocityIterations, 1, 20);
 	ImGui::SliderInt("Position Iterations", &m_world->config.positionIterations, 0, 20);
 	ImGui::SliderFloat("Position Correction Percentage", &m_world->config.positionCorrection, 0.0f, 1.0f, "%.2f");
-	ImGui::SliderInt("Max Per Object Collisions", &m_world->config.maxPerObjectCollisions, 1, 100);
 	ImGui::SliderInt("Build Collisions Thread Count", &m_world->config.buildCollisionsThreads, 1, 20);
-	ImGui::SliderInt("Process Chunks Thread Count", &m_world->config.processChunksThreads, 1, 20);
 	ImGui::SliderFloat("Gravity", &m_world->config.gravity, -50.0f, 0.0f, "%.2f");
 	ImGui::End();
 
@@ -386,54 +383,54 @@ void Application::DrawUI()
 	ImGui::InputInt("Seed", &m_seed);
 	if (ImGui::Button("Reset"))
 	{
-		m_world->DeleteAllEntities();
+		m_world->Clear();
 		InitScene();
 	}
 
 	ImGui::Text("Push Objects");
 	if (ImGui::Button("Push Left"))
 	{
-		for (Entity entity : m_world->activeEntities)
+		for (Vec3& velocity : m_world->velocities)
 		{
-			m_world->velocities[entity].x -= 10.0f;
+			velocity.x -= 10.0f;
 		}
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Push Right"))
 	{
-		for (Entity entity : m_world->activeEntities)
+		for (Vec3& velocity : m_world->velocities)
 		{
-			m_world->velocities[entity].x += 10.0f;
+			velocity.x += 10.0f;
 		}
 	}
 	if (ImGui::Button("Push Forward"))
 	{
-		for (Entity entity : m_world->activeEntities)
+		for (Vec3& velocity : m_world->velocities)
 		{
-			m_world->velocities[entity].z += 10.0f;
+			velocity.z += 10.0f;
 		}
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Push Back"))
 	{
-		for (Entity entity : m_world->activeEntities)
+		for (Vec3& velocity : m_world->velocities)
 		{
-			m_world->velocities[entity].z -= 10.0f;
+			velocity.z -= 10.0f;
 		}
 	}
 	if (ImGui::Button("Push Up"))
 	{
-		for (Entity entity : m_world->activeEntities)
+		for (Vec3& velocity : m_world->velocities)
 		{
-			m_world->velocities[entity].y += 10.0f;
+			velocity.y += 10.0f;
 		}
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Push Down"))
 	{
-		for (Entity entity : m_world->activeEntities)
+		for (Vec3& velocity : m_world->velocities)
 		{
-			m_world->velocities[entity].y -= 10.0f;
+			velocity.y -= 10.0f;
 		}
 	}
 	ImGui::End();
@@ -537,11 +534,12 @@ void Application::DrawWalls()
 
 void Application::DrawObjects()
 {
-	for (Entity object : m_world->activeEntities)
+	const float diameter = m_world->config.sphereRadius * 2.0f;
+
+	for (size_t i = 0; i < m_world->SphereCount(); i++)
 	{
-		const Vec3& position = m_world->positions[object];
-		const float diameter = m_world->radii[object] * 2.0f;
-		const Vec3& color = m_world->colors[object];
+		const Vec3& position = m_world->positions[i];
+		const Vec3& color = m_world->colors[i];
 
 		Vec3 finalColor;
 		if (m_gridCellColouring)
@@ -551,7 +549,7 @@ void Application::DrawObjects()
 		}
 		else
 		{
-			const Vec3& velocity = m_world->velocities[object];
+			const Vec3& velocity = m_world->velocities[i];
 
 			float t = velocity.sqrMagnitude() / 1600.0f;
 			finalColor = color + (Vec3(1.0f) - color) * t;

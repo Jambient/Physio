@@ -5,87 +5,99 @@
 
 #include "TrackerMacros.h"
 
+static const int forwardRows[4][2] = { { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } };
+
 World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig), m_threadPool(20)
 {
-	for (Entity index = 0; index < MAX_OBJECTS; index++)
-	{
-		m_availableIndexes.push(index);
-	}
-	activeEntities.reserve(MAX_OBJECTS);
+	positions.reserve(MAX_OBJECTS);
+	velocities.reserve(MAX_OBJECTS);
+	colors.reserve(MAX_OBJECTS);
 
 	// bounds are set at the start of every update
-	grid = new UniformGrid(Vec3(), Vec3(), config.gridSize);
+	grid = new UniformGrid(Vec3(), Vec3(), 2.0f * config.sphereRadius);
 }
- 
+
 World::~World()
 {
 	delete grid;
 }
 
-Entity World::CreateEntity(const Vec3& position, float radius, const Vec3& velocity, const Vec3& color)
+void World::AddSphere(const Vec3& position, const Vec3& velocity, const Vec3& color)
 {
-	if (m_availableIndexes.empty())
+	if (positions.size() >= MAX_OBJECTS)
 	{
-		throw std::runtime_error("Unable to create any more entities");
+		throw std::runtime_error("Unable to add any more spheres");
 	}
-	 
-	Entity entity = m_availableIndexes.front();
-	m_availableIndexes.pop();
 
-	positions[entity] = position;
-	radii[entity] = radius;
-	velocities[entity] = velocity;
-	colors[entity] = color;
-
-	activeEntities.push_back(entity);
-
-	return entity;
+	positions.push_back(position);
+	velocities.push_back(velocity);
+	colors.push_back(color);
 }
 
-void World::DeleteEntity(Entity entity)
+void World::Clear()
 {
-	activeEntities.erase(std::remove(activeEntities.begin(), activeEntities.end(), entity), activeEntities.end());
-	m_availableIndexes.push(entity);
-}
-
-void World::DeleteAllEntities()
-{
-	activeEntities.clear();
-	std::queue<Entity> empty;
-	std::swap(m_availableIndexes, empty);
-
-	for (Entity index = 0; index < MAX_OBJECTS; index++)
-	{
-		m_availableIndexes.push(index);
-	}
-}
-
-inline bool World::CheckCollision(Entity e1, Entity e2) noexcept
-{
-	Vec3 d = positions[e1] - positions[e2];
-	float r = radii[e1] + radii[e2];
-	return Vec3::Dot(d, d) < r * r;
+	positions.clear();
+	velocities.clear();
+	colors.clear();
 }
 
 void World::BuildGrid()
 {
 	PROFILE_SCOPE("Build Grid");
 
-	// the grid has to reach the highest sphere, or spheres above it never collide
+	// make the height of the grid encapsulate all spheres
 	float topY = 0.0f;
-	for (Entity entity : activeEntities)
+	for (const Vec3& position : positions)
 	{
-		topY = std::max(topY, positions[entity].y + radii[entity]);
+		topY = std::max(topY, position.y + config.sphereRadius);
 	}
 
 	grid->SetMinMax(Vec3(config.boundsMin.x, 0.0f, config.boundsMin.z), Vec3(config.boundsMax.x, topY, config.boundsMax.z));
-	grid->SetCellSize(config.gridSize);
+	grid->SetCellSize(2.0f * config.sphereRadius);
 
-	ProcessAllChunks();
+	SortSpheres();
+}
 
-	if (m_entityPairs.empty()) return;
+void World::SortSpheres()
+{
+	PROFILE_SCOPE("Sort Spheres");
 
-	BuildCellRanges();
+	// counting sort of the spheres by the cell their centre is in
+	const size_t sphereCount = positions.size();
+	const size_t cellCount = static_cast<size_t>(grid->resolution.x) * grid->resolution.y * grid->resolution.z;
+
+	m_sphereCells.resize(sphereCount);
+	m_cellStarts.assign(cellCount + 1, 0);
+
+	for (size_t i = 0; i < sphereCount; i++)
+	{
+		const uint32_t cell = static_cast<uint32_t>(grid->CellToID(grid->WorldToCell(positions[i])));
+		m_sphereCells[i] = cell;
+		m_cellStarts[cell + 1]++;
+	}
+
+	// prefix sum turns the counts into where each cell starts
+	for (size_t cell = 0; cell < cellCount; cell++)
+	{
+		m_cellStarts[cell + 1] += m_cellStarts[cell];
+	}
+
+	m_cellCursors.assign(m_cellStarts.begin(), m_cellStarts.end() - 1);
+	m_sortedPositions.resize(sphereCount);
+	m_sortedVelocities.resize(sphereCount);
+	m_sortedColors.resize(sphereCount);
+
+	for (size_t i = 0; i < sphereCount; i++)
+	{
+		const uint32_t target = m_cellCursors[m_sphereCells[i]]++;
+		m_sortedPositions[target] = positions[i];
+		m_sortedVelocities[target] = velocities[i];
+		m_sortedColors[target] = colors[i];
+	}
+
+	positions.swap(m_sortedPositions);
+	velocities.swap(m_sortedVelocities);
+	colors.swap(m_sortedColors);
 }
 
 void World::Update(float deltaTime)
@@ -100,118 +112,54 @@ void World::Update(float deltaTime)
 	IntegrateEntities(deltaTime);
 }
 
-void World::ProcessAllChunks()
-{
-	PROFILE_SCOPE("Process Chunks");
-
-	m_entityPairs.clear();
-
-	const size_t numThreads = config.processChunksThreads;
-	std::vector<std::vector<EntityIndexPair>> threadPairs(numThreads);
-
-	const size_t chunkSize = (activeEntities.size() + numThreads - 1) / numThreads;
-
-	std::vector<std::future<void>> futures;
-	futures.reserve(numThreads);
-
-	for (size_t t = 0; t < numThreads; ++t)
-	{
-		size_t start = t * chunkSize;
-		size_t end = std::min(start + chunkSize, activeEntities.size());
-		if (start >= end) break;
-
-		futures.push_back(m_threadPool.enqueue(&World::ProcessChunk, this, start, end, t, std::ref(threadPairs)));
-	}
-
-	for (auto& future : futures)
-		future.get();
-
-	MergeThreadPairs(threadPairs);
-}
-
-void World::MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPairs)
-{
-	size_t totalPairs = 0;
-	for (auto& vec : threadPairs)
-		totalPairs += vec.size();
-
-	m_entityPairs.reserve(totalPairs);
-
-	for (auto& vec : threadPairs)
-		std::move(vec.begin(), vec.end(), std::back_inserter(m_entityPairs));
-}
-
-void World::BuildCellRanges()
-{
-	PROFILE_SCOPE("Sort Pairs");
-
-	SortEntityPairs();
-
-	m_cellRanges.clear();
-
-	size_t startIndex = 0;
-	size_t currentCell = m_entityPairs[0].second;
-
-	for (size_t i = 1; i <= m_entityPairs.size(); i++)
-	{
-		if (i == m_entityPairs.size() || m_entityPairs[i].second != currentCell)
-		{
-			CellRange range;
-			range.startIndex = startIndex;
-			range.count = i - startIndex;
-			m_cellRanges.push_back(range);
-
-			if (i < m_entityPairs.size())
-			{
-				startIndex = i;
-				currentCell = m_entityPairs[i].second;
-			}
-		}
-	}
-}
-
 void World::IntegrateEntities(float deltaTime)
 {
 	PROFILE_SCOPE("Integrate Entities");
 
 	const float floorY = 0.0f;
 	const float dampening = 0.7f;
+	const float radius = config.sphereRadius;
 
-	for (Entity object : activeEntities)
+	// walls are moved in by the radius so the sphere surface touches them
+	const float minXBound = config.boundsMin.x + radius;
+	const float maxXBound = config.boundsMax.x - radius;
+	const float minZBound = config.boundsMin.z + radius;
+	const float maxZBound = config.boundsMax.z - radius;
+
+	for (size_t i = 0; i < positions.size(); i++)
 	{
-		velocities[object].y += config.gravity * deltaTime;
-		positions[object] += velocities[object] * deltaTime;
+		Vec3& position = positions[i];
+		Vec3& velocity = velocities[i];
 
-		if (positions[object].y - radii[object] < floorY)
-		{
-			positions[object].y = floorY + radii[object];
-			velocities[object].y = -velocities[object].y * dampening;
-		}
+		velocity.y += config.gravity * deltaTime;
+		position += velocity * deltaTime;
 
-		float minXBound = config.boundsMin.x + radii[object];
-		float maxXBound = config.boundsMax.x - radii[object];
-		if (positions[object].x < minXBound)
+		if (position.y - radius < floorY)
 		{
-			positions[object].x = minXBound;
-			velocities[object].x = -velocities[object].x * dampening;
-		}
-		else if (positions[object].x > maxXBound)
-		{
-			positions[object].x = maxXBound;
-			velocities[object].x = -velocities[object].x * dampening;
+			position.y = floorY + radius;
+			velocity.y = -velocity.y * dampening;
 		}
 
-		float minZBound = config.boundsMin.z + radii[object];
-		float maxZBound = config.boundsMax.z - radii[object];
-		if (positions[object].z < minZBound)
+		if (position.x < minXBound)
 		{
-			positions[object].z = minZBound;
-			velocities[object].z = -velocities[object].z * dampening;
+			position.x = minXBound;
+			velocity.x = -velocity.x * dampening;
 		}
-		else if (positions[object].z > maxZBound)
+		else if (position.x > maxXBound)
 		{
-			positions[object].z = maxZBound;
-			velocities[object].z = -velocities[object].z * dampening;
+			position.x = maxXBound;
+			velocity.x = -velocity.x * dampening;
+		}
+
+		if (position.z < minZBound)
+		{
+			position.z = minZBound;
+			velocity.z = -velocity.z * dampening;
+		}
+		else if (position.z > maxZBound)
+		{
+			position.z = maxZBound;
+			velocity.z = -velocity.z * dampening;
 		}
 	}
 }
@@ -223,7 +171,7 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 	const size_t numThreads = config.buildCollisionsThreads;
 	std::vector<std::vector<CollisionManifold>> threadCollisions(numThreads);
 
-	const size_t chunkSize = (m_cellRanges.size() + numThreads - 1) / numThreads;
+	const size_t chunkSize = (positions.size() + numThreads - 1) / numThreads;
 
 	std::vector<std::future<void>> futures;
 	futures.reserve(numThreads);
@@ -231,7 +179,7 @@ void World::BuildCollisions(std::vector<CollisionManifold>& collisions)
 	for (size_t t = 0; t < numThreads; ++t)
 	{
 		const size_t start = t * chunkSize;
-		const size_t end = std::min(start + chunkSize, m_cellRanges.size());
+		const size_t end = std::min(start + chunkSize, positions.size());
 		if (start >= end) break;
 
 		futures.push_back(m_threadPool.enqueue(&World::BuildCollisionsForRange, this, start, end, t, std::ref(threadCollisions)));
@@ -260,21 +208,21 @@ void World::IterateVelocities(std::vector<CollisionManifold>& collisions)
 	{
 		for (const CollisionManifold& collision : collisions)
 		{
-			Vec3 relativeVelocity = velocities[collision.entityA] - velocities[collision.entityB];
+			Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
 
-			// Compute the relative velocity along the normal
+			// compute the relative velocity along the normal
 			float normalVelocity = Vec3::Dot(relativeVelocity, collision.normal);
 
-			// Ignore collision if objects are moving away from each other
+			// ignore collision if objects are moving away from each other
 			if (normalVelocity > 0.0f) {
 				continue;
 			}
 
-			// Hardcoded 0.5 because all spheres have equal mass
+			// hardcoded 0.5 because all spheres have equal mass
 			float j = -(1.0f + config.restitution) * normalVelocity * 0.5f;
 
-			velocities[collision.entityA] += collision.normal * j;
-			velocities[collision.entityB] -= collision.normal * j;
+			velocities[collision.sphereA] += collision.normal * j;
+			velocities[collision.sphereB] -= collision.normal * j;
 		}
 	}
 }
@@ -283,17 +231,19 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 {
 	PROFILE_SCOPE("Iterate Positions");
 
+	const float diameter = 2.0f * config.sphereRadius;
+
 	for (int i = 0; i < config.positionIterations; ++i)
 	{
 		for (const CollisionManifold& collision : collisions)
 		{
-			Entity e1 = collision.entityA;
-			Entity e2 = collision.entityB;
+			const uint32_t a = collision.sphereA;
+			const uint32_t b = collision.sphereB;
 
-			Vec3 delta = positions[e1] - positions[e2];
+			Vec3 delta = positions[a] - positions[b];
 			float distance = delta.magnitude();
 
-			float penetration = radii[e1] + radii[e2] - distance;
+			float penetration = diameter - distance;
 
 			if (penetration <= 0.0f)
 			{
@@ -304,68 +254,22 @@ void World::IteratePositions(std::vector<CollisionManifold>& collisions)
 
 			Vec3 correction = collision.normal * (correctedPenetration * config.positionCorrection);
 
-			positions[e1] += correction * 0.5f;
-			positions[e2] -= correction * 0.5f;
+			positions[a] += correction * 0.5f;
+			positions[b] -= correction * 0.5f;
 		}
 	}
 }
 
-void World::SortEntityPairs()
+// test one sphere against a range of others
+void World::TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t first, uint32_t last, float diameterSquared, std::vector<CollisionManifold>& collisions)
 {
-	// sorts entity pairs using counting sort
-	const size_t maximumValue = grid->resolution.x * grid->resolution.y * grid->resolution.z;
-	const size_t arraySize = m_entityPairs.size();
-	if (arraySize == 0 || maximumValue == 0) return;
-
-	// count frequency of each element
-	std::vector<size_t> count(maximumValue + 1, 0);
-	for (const EntityIndexPair& pair : m_entityPairs)
+	const Vec3 position = spherePositions[sphere];
+	for (uint32_t other = first; other < last; ++other)
 	{
-		count[pair.second + 1]++;
-	}
-
-	// compute prefix sum
-	for (size_t i = 1; i <= maximumValue; ++i)
-		count[i] += count[i - 1];
-
-	// build output array
-	std::vector<EntityIndexPair> sorted(arraySize);
-	for (const EntityIndexPair& pair : m_entityPairs)
-	{
-		sorted[count[pair.second]++] = pair;
-	}
-
-	m_entityPairs.swap(sorted);
-}
-
-void World::ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs)
-{
-	auto& localPairs = threadPairs[threadIndex];
-	localPairs.reserve((endIndex - startIndex) * 8);
-
-	for (size_t i = startIndex; i < endIndex; ++i)
-	{
-		Entity object = activeEntities[i];
-		const Vec3& position = positions[object];
-		const Vec3& halfSize = Vec3(radii[object], radii[object], radii[object]);
-
-		const IVec3 minCell = grid->WorldToCell(position - halfSize);
-		const IVec3 maxCell = grid->WorldToCell(position + halfSize);
-
-		for (int x = minCell.x; x <= maxCell.x; ++x)
+		const Vec3 delta = position - spherePositions[other];
+		if (Vec3::Dot(delta, delta) < diameterSquared)
 		{
-			for (int y = minCell.y; y <= maxCell.y; ++y)
-			{
-				for (int z = minCell.z; z <= maxCell.z; ++z)
-				{
-					IVec3 cellPos(x, y, z);
-					if (!grid->InBounds(cellPos))
-						continue;
-
-					size_t cellID = grid->CellToID(cellPos);
-					localPairs.push_back({ object, cellID });
-				}
-			}
+			collisions.push_back({ sphere, other, delta.normalized() });
 		}
 	}
 }
@@ -375,35 +279,36 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t t
 	auto& local = threadCollisions[threadIndex];
 	local.reserve((endIndex - startIndex) * 8);
 
-	for (size_t c = startIndex; c < endIndex; ++c)
+	const float diameter = 2.0f * config.sphereRadius;
+	const float diameterSquared = diameter * diameter;
+
+	// threads get local copies
+	const Vec3* spherePositions = positions.data();
+	const uint32_t* cellStarts = m_cellStarts.data();
+	const IVec3 resolution = grid->resolution;
+	const int layerSize = resolution.x * resolution.y;
+
+	for (size_t i = startIndex; i < endIndex; ++i)
 	{
-		const CellRange& range = m_cellRanges[c];
-		const size_t begin = range.startIndex;
-		const size_t rangeEnd = begin + range.count;
+		const uint32_t sphere = static_cast<uint32_t>(i);
+		const IVec3 cell = grid->WorldToCell(spherePositions[i]);
+		
+		const int minX = std::max(cell.x - 1, 0);
+		const int maxX = std::min(cell.x + 1, resolution.x - 1);
+		const int rowStart = cell.y * resolution.x + cell.z * layerSize;
+		
+		// testing spheres within its own cell
+		TestRange(spherePositions, sphere, sphere + 1, cellStarts[rowStart + maxX + 1], diameterSquared, local);
 
-		// cell has to have more than 1 object for a collision to occur
-		if (range.count <= 1)
-			continue;
-
-		for (size_t i = begin; i < rangeEnd - 1; ++i)
+		for (const auto& row : forwardRows)
 		{
-			int collisionCount = config.maxPerObjectCollisions;
+			const int y = cell.y + row[0];
+			const int z = cell.z + row[1];
+			if (y < 0 || y >= resolution.y || z >= resolution.z)
+				continue;
 
-			const Entity e1 = m_entityPairs[i].first;
-			for (size_t j = i + 1; j < rangeEnd; ++j)
-			{
-				const Entity e2 = m_entityPairs[j].first;
-				if (CheckCollision(e1, e2))
-				{
-					collisionCount--;
-					local.push_back({ e1, e2, (positions[e1] - positions[e2]).normalized() });
-
-					if (collisionCount == 0)
-					{
-						break;
-					}
-				}
-			}
+			const int neighbourRowStart = y * resolution.x + z * layerSize;
+			TestRange(spherePositions, sphere, cellStarts[neighbourRowStart + minX], cellStarts[neighbourRowStart + maxX + 1], diameterSquared, local);
 		}
 	}
 }

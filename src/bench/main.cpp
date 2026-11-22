@@ -124,9 +124,9 @@ double Percentile(const std::vector<double>& sortedValues, double percent)
 double PositionChecksum(const World& world)
 {
 	double checksum = 0.0;
-	for (Entity entity : world.activeEntities)
+	for (const Vec3& position : world.positions)
 	{
-		checksum += world.positions[entity].x + world.positions[entity].y + world.positions[entity].z;
+		checksum += position.x + position.y + position.z;
 	}
 	return checksum;
 }
@@ -138,7 +138,6 @@ ScenarioResult RunScenario(const Scenario& scenario, const BenchOptions& options
 
 	PhysicsConfig config;
 	config.buildCollisionsThreads = scenario.threadCount;
-	config.processChunksThreads = scenario.threadCount;
 
 	auto world = std::make_unique<World>(config);
 	SpawnSpheres(*world, scenario.sphereCount, options.seed);

@@ -4,20 +4,13 @@
 #include "PhysicsConfig.h"
 #include "UniformGrid.h"
 #include "ThreadPool.h"
-#include <queue>
-
-typedef std::pair<Entity, size_t> EntityIndexPair;
-
-struct CellRange
-{
-	size_t startIndex;
-	size_t count;
-};
+#include <cstdint>
+#include <vector>
 
 struct CollisionManifold
 {
-	Entity entityA;
-	Entity entityB;
+	uint32_t sphereA;
+	uint32_t sphereB;
 	Vec3 normal;
 };
 
@@ -27,49 +20,45 @@ public:
 	World(const PhysicsConfig& physicsConfig = PhysicsConfig());
 	~World();
 
-	Entity CreateEntity(const Vec3& position, float radius, const Vec3& velocity, const Vec3& color);
-	void DeleteEntity(Entity entity);
-	void DeleteAllEntities();
+	void AddSphere(const Vec3& position, const Vec3& velocity, const Vec3& color);
+	void Clear();
 
-	inline bool CheckCollision(Entity e1, Entity e2) noexcept;
-
-	void BuildGrid();
+	size_t SphereCount() const { return positions.size(); }
 
 	void Update(float deltaTime);
 
 private:
-	void ProcessAllChunks();
-	void MergeThreadPairs(std::vector<std::vector<EntityIndexPair>>& threadPairs);
-	void BuildCellRanges();
+	void BuildGrid();
+	void SortSpheres();
 	void IntegrateEntities(float deltaTime);
 	void BuildCollisions(std::vector<CollisionManifold>& collisions);
 	void IterateVelocities(std::vector<CollisionManifold>& collisions);
 	void IteratePositions(std::vector<CollisionManifold>& collisions);
 
-	void SortEntityPairs();
-
-	void ProcessChunk(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<EntityIndexPair>>& threadPairs);
 	void BuildCollisionsForRange(size_t startIndex, size_t endIndex, size_t threadIndex, std::vector<std::vector<CollisionManifold>>& threadCollisions);
+	static void TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t first, uint32_t last, float diameterSquared, std::vector<CollisionManifold>& collisions);
 
 public:
 	PhysicsConfig config;
 
-	// The number of collisions found in the last update
 	size_t lastCollisionCount = 0;
 
-	Vec3 positions[MAX_OBJECTS];
-	float radii[MAX_OBJECTS];
-	Vec3 velocities[MAX_OBJECTS];
-	Vec3 colors[MAX_OBJECTS];
+	// sphere data ordered by the grid cell its in
+	std::vector<Vec3> positions;
+	std::vector<Vec3> velocities;
+	std::vector<Vec3> colors;
 
 	UniformGrid* grid;
-	std::vector<Entity> activeEntities;
 
 private:
-	std::queue<Entity> m_availableIndexes;
+	std::vector<uint32_t> m_cellStarts;
+	std::vector<uint32_t> m_cellCursors;
+	std::vector<uint32_t> m_sphereCells;
 
-	std::vector<EntityIndexPair> m_entityPairs;
-	std::vector<CellRange> m_cellRanges;
+	// sorted copies that get swapped with the sphere data
+	std::vector<Vec3> m_sortedPositions;
+	std::vector<Vec3> m_sortedVelocities;
+	std::vector<Vec3> m_sortedColors;
 
 	ThreadPool m_threadPool;
 };

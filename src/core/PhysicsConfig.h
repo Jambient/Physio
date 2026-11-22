@@ -4,8 +4,8 @@
 
 struct PhysicsConfig
 {
-	// The cell size for each cell in the uniform grid
-	float gridSize = 4.0f;
+	// The radius of every sphere, the grid cell size is one diameter
+	float sphereRadius = 0.5f;
 
 	// The coefficient of restitution for resolution calculations
 	float restitution = 0.1f;
@@ -19,14 +19,8 @@ struct PhysicsConfig
 	// The percentage of the penetration depth that will be fixed
 	float positionCorrection = 0.2f;
 
-	// The maximum collisions allowed for a single object
-	int maxPerObjectCollisions = 50;
-
 	// The number of threads allocated for building collisions
 	int buildCollisionsThreads = static_cast<int>(std::thread::hardware_concurrency());
-
-	// The number of threads allocated for processing chunks
-	int processChunksThreads = static_cast<int>(std::thread::hardware_concurrency());
 
 	// The gravity constant in the simulation
 	float gravity = -19.81f;
