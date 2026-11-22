@@ -38,18 +38,17 @@ public:
 
 	void OutputHeap();
 	void OutputHeaderData(MTHeader* header);
-	void CalculateTopAllocations();
-	const std::vector<std::pair<std::string, size_t>>& GetTopAllocations() const { return m_topAllocations; }
+	std::vector<std::pair<std::string, size_t>> CalculateTopAllocations();
 	void WalkTheHeap();
 
 private:
 	MemoryTracker();
 	~MemoryTracker();
 
+	// it is important that none of the class members must allocate
 	MTHeader* m_front;
 	std::mutex m_mutex;
 	int m_allocations;
 	size_t m_totalSize;
-	std::vector<std::pair<std::string, size_t>> m_topAllocations;
 };
 #endif

@@ -438,7 +438,6 @@ void Application::DrawUI()
 	ImGui::Begin("Memory Tracker");
 #ifdef MEMORY_TRACKING
 	MemoryTracker& memoryTracker = MemoryTracker::Get();
-	const auto& topAllocations = memoryTracker.GetTopAllocations();
 
 	ImGui::Text("Allocations: %d", memoryTracker.GetAllocationCount());
 	ImGui::Text("Total Size: %.2f KB", memoryTracker.GetAllocationSize() / 1024.0f);
@@ -457,11 +456,11 @@ void Application::DrawUI()
 
 	if (ImGui::Button("Measure Top Allocations"))
 	{
-		memoryTracker.CalculateTopAllocations();
+		m_topAllocations = memoryTracker.CalculateTopAllocations();
 	}
-	if (topAllocations.size() > 0)
+	if (m_topAllocations.size() > 0)
 	{
-		size_t displayCount = std::min<size_t>(10, topAllocations.size());
+		size_t displayCount = std::min<size_t>(10, m_topAllocations.size());
 
 		if (ImGui::BeginTable("TopFiles", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
 		{
@@ -472,8 +471,8 @@ void Application::DrawUI()
 			for (size_t i = 0; i < displayCount; i++)
 			{
 				ImGui::TableNextRow();
-				ImGui::TableSetColumnIndex(0); ImGui::Text("%s", topAllocations[i].first.c_str());
-				ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", topAllocations[i].second / 1024.0f);
+				ImGui::TableSetColumnIndex(0); ImGui::Text("%s", m_topAllocations[i].first.c_str());
+				ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", m_topAllocations[i].second / 1024.0f);
 			}
 
 			ImGui::EndTable();

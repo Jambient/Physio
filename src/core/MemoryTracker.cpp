@@ -92,7 +92,7 @@ void MemoryTracker::OutputHeaderData(MTHeader* header)
 		<< "\n\n";
 }
 
-void MemoryTracker::CalculateTopAllocations()
+std::vector<std::pair<std::string, size_t>> MemoryTracker::CalculateTopAllocations()
 {
 	std::map<std::string, size_t> fileTotals;
 
@@ -109,7 +109,7 @@ void MemoryTracker::CalculateTopAllocations()
 	std::sort(sortedFiles.begin(), sortedFiles.end(),
 		[](const auto& a, const auto& b) { return a.second > b.second; });
 
-	m_topAllocations.swap(sortedFiles);
+	return sortedFiles;
 }
 
 void MemoryTracker::WalkTheHeap()

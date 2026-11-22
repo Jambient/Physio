@@ -1,6 +1,8 @@
 #pragma once
 #include <chrono>
 #include <string>
+#include <utility>
+#include <vector>
 #include "IVec3.h"
 
 class World;
@@ -62,6 +64,10 @@ private:
 	float m_timeAccumulator = 0.0f;
 	int m_lastFrameStepCount = 0;
 	std::chrono::steady_clock::time_point m_lastUpdateTime;
+
+#ifdef MEMORY_TRACKING
+	std::vector<std::pair<std::string, size_t>> m_topAllocations;
+#endif
 
 	IVec3 m_lockedMousePosition;
 	std::chrono::high_resolution_clock::time_point m_applicationStartTime;
