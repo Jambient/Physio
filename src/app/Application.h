@@ -3,11 +3,10 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "IVec3.h"
+#include <glm/vec3.hpp>
 
 class World;
 class Camera;
-class Vec3;
 class ProfileNode;
 
 class Application
@@ -39,7 +38,7 @@ private:
 	void DrawWalls();
 	void DrawObjects();
 
-	void DrawQuad(const Vec3& v1, const Vec3& v2, const Vec3& v3, const Vec3& v4);
+	void DrawQuad(const glm::vec3& v1, const glm::vec3& v2, const glm::vec3& v3, const glm::vec3& v4);
 	void DrawProfilerNode(ProfileNode* node);
 
 private:
@@ -69,7 +68,7 @@ private:
 	std::vector<std::pair<std::string, size_t>> m_topAllocations;
 #endif
 
-	IVec3 m_lockedMousePosition;
+	glm::ivec3 m_lockedMousePosition = glm::ivec3(0);
 	std::chrono::high_resolution_clock::time_point m_applicationStartTime;
 	unsigned int m_glutSphereList;
 };

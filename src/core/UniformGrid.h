@@ -1,25 +1,24 @@
 #pragma once
-#include "Vec3.h"
-#include "IVec3.h"
+#include <glm/vec3.hpp>
 #include "Definitions.h"
 #include <vector>
 
 struct UniformGrid
 {
-	Vec3 minPosition;
-	Vec3 worldSize;
-	IVec3 resolution;
+	glm::vec3 minPosition;
+	glm::vec3 worldSize;
+	glm::ivec3 resolution;
 	float cellSize;
 
-	UniformGrid(const Vec3& minPos, const Vec3& maxPos, float newCellSize);
-	void SetMinMax(const Vec3& minPos, const Vec3& maxPos);
+	UniformGrid(const glm::vec3& minPos, const glm::vec3& maxPos, float newCellSize);
+	void SetMinMax(const glm::vec3& minPos, const glm::vec3& maxPos);
 	void SetCellSize(float newCellSize);
 
-	IVec3 WorldToCell(const Vec3& worldPosition);
-	size_t CellToID(const IVec3& cellPosition);
-	IVec3 IDToCell(size_t ID);
-	bool InBounds(const IVec3& cellPosition);
+	glm::ivec3 WorldToCell(const glm::vec3& worldPosition);
+	size_t CellToID(const glm::ivec3& cellPosition);
+	glm::ivec3 IDToCell(size_t ID);
+	bool InBounds(const glm::ivec3& cellPosition);
 
-	Vec3 IndexToColor(size_t cellIndex);
+	glm::vec3 IndexToColor(size_t cellIndex);
 };
 

@@ -1,6 +1,8 @@
 #include "World.h"
 #include <stdexcept>
 #include <algorithm>
+#include <cmath>
+#include <glm/geometric.hpp>
 #include "Profiler.h"
 
 #include "TrackerMacros.h"
@@ -21,7 +23,7 @@ World::World(const PhysicsConfig& physicsConfig) : config(physicsConfig)
 	m_ids.reserve(MAX_OBJECTS);
 
 	// bounds are set at the start of every update
-	grid = new UniformGrid(Vec3(), Vec3(), 2.0f * config.sphereRadius);
+	grid = new UniformGrid(glm::vec3(), glm::vec3(), 2.0f * config.sphereRadius);
 }
 
 World::~World()
@@ -29,7 +31,7 @@ World::~World()
 	delete grid;
 }
 
-void World::AddSphere(const Vec3& position, const Vec3& velocity, const Vec3& color)
+void World::AddSphere(const glm::vec3& position, const glm::vec3& velocity, const glm::vec3& color)
 {
 	if (positions.size() >= MAX_OBJECTS)
 	{
@@ -59,12 +61,12 @@ void World::BuildGrid()
 
 	// make the height of the grid encapsulate all spheres
 	float topY = 0.0f;
-	for (const Vec3& position : positions)
+	for (const glm::vec3& position : positions)
 	{
 		topY = std::max(topY, position.y + config.sphereRadius);
 	}
 
-	grid->SetMinMax(Vec3(config.boundsMin.x, 0.0f, config.boundsMin.z), Vec3(config.boundsMax.x, topY, config.boundsMax.z));
+	grid->SetMinMax(glm::vec3(config.boundsMin.x, 0.0f, config.boundsMin.z), glm::vec3(config.boundsMax.x, topY, config.boundsMax.z));
 	grid->SetCellSize(2.0f * config.sphereRadius);
 
 	SortSpheres();
@@ -132,7 +134,7 @@ void World::ApplyGravity(float deltaTime)
 	PROFILE_SCOPE("Apply Gravity");
 
 	const float gravityStep = config.gravity * deltaTime;
-	for (Vec3& velocity : velocities)
+	for (glm::vec3& velocity : velocities)
 	{
 		velocity.y += gravityStep;
 	}
@@ -152,11 +154,11 @@ void World::BuildCollisions()
 {
 	PROFILE_SCOPE("Build Collisions");
 
-	m_planes[0] = { Vec3(0.0f, 1.0f, 0.0f), 0.0f };
-	m_planes[1] = { Vec3(1.0f, 0.0f, 0.0f), config.boundsMin.x };
-	m_planes[2] = { Vec3(-1.0f, 0.0f, 0.0f), -config.boundsMax.x };
-	m_planes[3] = { Vec3(0.0f, 0.0f, 1.0f), config.boundsMin.z };
-	m_planes[4] = { Vec3(0.0f, 0.0f, -1.0f), -config.boundsMax.z };
+	m_planes[0] = { glm::vec3(0.0f, 1.0f, 0.0f), 0.0f };
+	m_planes[1] = { glm::vec3(1.0f, 0.0f, 0.0f), config.boundsMin.x };
+	m_planes[2] = { glm::vec3(-1.0f, 0.0f, 0.0f), -config.boundsMax.x };
+	m_planes[3] = { glm::vec3(0.0f, 0.0f, 1.0f), config.boundsMin.z };
+	m_planes[4] = { glm::vec3(0.0f, 0.0f, -1.0f), -config.boundsMax.z };
 
 	const size_t chunkCount = (positions.size() + collisionChunkSize - 1) / collisionChunkSize;
 
@@ -209,13 +211,13 @@ void World::IterateVelocities()
 	{
 		for (CollisionManifold& collision : chunk.collisions)
 		{
-			const Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
-			collision.targetVelocity = BounceVelocity(Vec3::Dot(relativeVelocity, collision.normal));
+			const glm::vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
+			collision.targetVelocity = BounceVelocity(glm::dot(relativeVelocity, collision.normal));
 		}
 
 		for (PlaneContact& contact : chunk.planeContacts)
 		{
-			contact.targetVelocity = BounceVelocity(Vec3::Dot(velocities[contact.sphere], m_planes[contact.plane].normal));
+			contact.targetVelocity = BounceVelocity(glm::dot(velocities[contact.sphere], m_planes[contact.plane].normal));
 		}
 	}
 
@@ -231,10 +233,10 @@ void World::IterateVelocities()
 			// other spheres
 			for (CollisionManifold& collision : chunk.collisions)
 			{
-				Vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
+				glm::vec3 relativeVelocity = velocities[collision.sphereA] - velocities[collision.sphereB];
 
 				// compute the relative velocity along the normal
-				float normalVelocity = Vec3::Dot(relativeVelocity, collision.normal);
+				float normalVelocity = glm::dot(relativeVelocity, collision.normal);
 
 				// hardcoded 0.5 because all spheres have equal mass
 				float impulse = (collision.targetVelocity - normalVelocity) * 0.5f;
@@ -251,8 +253,8 @@ void World::IterateVelocities()
 			// walls and floors
 			for (PlaneContact& contact : chunk.planeContacts)
 			{
-				const Vec3& normal = m_planes[contact.plane].normal;
-				float normalVelocity = Vec3::Dot(velocities[contact.sphere], normal);
+				const glm::vec3& normal = m_planes[contact.plane].normal;
+				float normalVelocity = glm::dot(velocities[contact.sphere], normal);
 
 				// the plane does not move so the sphere takes the whole impulse
 				float impulse = contact.targetVelocity - normalVelocity;
@@ -320,8 +322,8 @@ void World::IteratePositions()
 				const uint32_t a = collision.sphereA;
 				const uint32_t b = collision.sphereB;
 
-				Vec3 delta = positions[a] - positions[b];
-				float distance = delta.magnitude();
+				glm::vec3 delta = positions[a] - positions[b];
+				float distance = glm::length(delta);
 
 				float penetration = diameter - distance;
 
@@ -332,7 +334,7 @@ void World::IteratePositions()
 
 				float correctedPenetration = std::max(penetration - 0.01f, 0.0f);
 
-				Vec3 correction = collision.normal * (correctedPenetration * config.positionCorrection);
+				glm::vec3 correction = collision.normal * (correctedPenetration * config.positionCorrection);
 
 				positions[a] += correction * 0.5f;
 				positions[b] -= correction * 0.5f;
@@ -342,7 +344,7 @@ void World::IteratePositions()
 			for (const PlaneContact& contact : chunk.planeContacts)
 			{
 				const Plane& plane = m_planes[contact.plane];
-				float penetration = plane.distance + config.sphereRadius - Vec3::Dot(positions[contact.sphere], plane.normal);
+				float penetration = plane.distance + config.sphereRadius - glm::dot(positions[contact.sphere], plane.normal);
 
 				if (penetration <= 0.0f)
 				{
@@ -365,7 +367,7 @@ void World::BuildPlaneContactsForRange(size_t startIndex, size_t endIndex, std::
 	{
 		for (uint32_t plane = 0; plane < planeCount; ++plane)
 		{
-			if (Vec3::Dot(positions[i], m_planes[plane].normal) - radius < m_planes[plane].distance)
+			if (glm::dot(positions[i], m_planes[plane].normal) - radius < m_planes[plane].distance)
 			{
 				planeContacts.push_back({ static_cast<uint32_t>(i), plane, 0.0f, 0.0f });
 			}
@@ -374,15 +376,17 @@ void World::BuildPlaneContactsForRange(size_t startIndex, size_t endIndex, std::
 }
 
 // test one sphere against a range of others
-void World::TestRange(const Vec3* spherePositions, uint32_t sphere, uint32_t first, uint32_t last, float diameterSquared, std::vector<CollisionManifold>& collisions)
+void World::TestRange(const glm::vec3* spherePositions, uint32_t sphere, uint32_t first, uint32_t last, float diameterSquared, std::vector<CollisionManifold>& collisions)
 {
-	const Vec3 position = spherePositions[sphere];
+	const glm::vec3 position = spherePositions[sphere];
 	for (uint32_t other = first; other < last; ++other)
 	{
-		const Vec3 delta = position - spherePositions[other];
-		if (Vec3::Dot(delta, delta) < diameterSquared)
+		const glm::vec3 delta = position - spherePositions[other];
+		const float distanceSquared = glm::dot(delta, delta);
+		if (distanceSquared < diameterSquared)
 		{
-			collisions.push_back({ sphere, other, delta.normalized(), 0.0f, 0.0f });
+			const glm::vec3 normal = distanceSquared > 0.0f ? delta / std::sqrt(distanceSquared) : glm::vec3(0.0f);
+			collisions.push_back({ sphere, other, normal, 0.0f, 0.0f });
 		}
 	}
 }
@@ -393,15 +397,15 @@ void World::BuildCollisionsForRange(size_t startIndex, size_t endIndex, std::vec
 	const float diameterSquared = diameter * diameter;
 
 	// threads get local copies
-	const Vec3* spherePositions = positions.data();
+	const glm::vec3* spherePositions = positions.data();
 	const uint32_t* cellStarts = m_cellStarts.data();
-	const IVec3 resolution = grid->resolution;
+	const glm::ivec3 resolution = grid->resolution;
 	const int layerSize = resolution.x * resolution.y;
 
 	for (size_t i = startIndex; i < endIndex; ++i)
 	{
 		const uint32_t sphere = static_cast<uint32_t>(i);
-		const IVec3 cell = grid->WorldToCell(spherePositions[i]);
+		const glm::ivec3 cell = grid->WorldToCell(spherePositions[i]);
 		
 		const int minX = std::max(cell.x - 1, 0);
 		const int maxX = std::min(cell.x + 1, resolution.x - 1);

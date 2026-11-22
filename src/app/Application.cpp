@@ -4,6 +4,8 @@
 #include <chrono>
 #include <iostream>
 #include <string>
+#include <glm/common.hpp>
+#include <glm/geometric.hpp>
 
 #include "Application.h"
 #include "Callbacks.h"
@@ -30,7 +32,7 @@ Application::Application(int argc, char* argv[])
 	m_world = new World();
 	InitScene();
 
-	m_camera = new Camera(Vec3(10.0f, 10.0f, 50.0f), Vec3(0.0f, 180.0f, 0.0f));
+	m_camera = new Camera(glm::vec3(10.0f, 10.0f, 50.0f), glm::vec3(0.0f, 180.0f, 0.0f));
 	m_applicationStartTime = steady_clock::now();
 	m_lastUpdateTime = m_applicationStartTime;
 }
@@ -64,9 +66,9 @@ void Application::Update()
 	}
 
 	// update camera position based on input
-	Vec3 cameraForwardVector = m_camera->GetForwardVector();
-	Vec3 cameraRightVector = m_camera->GetRightVector();
-	Vec3 cameraUpVector = m_camera->GetUpVector();
+	glm::vec3 cameraForwardVector = m_camera->GetForwardVector();
+	glm::vec3 cameraRightVector = m_camera->GetRightVector();
+	glm::vec3 cameraUpVector = m_camera->GetUpVector();
 
 	if (InputManager::IsKeyDown('w'))
 		m_camera->OffsetPosition(cameraForwardVector);
@@ -133,7 +135,7 @@ void Application::KeyboardDown(unsigned char key, int x, int y)
 
 	if (key == ' ')
 	{
-		for (Vec3& velocity : m_world->velocities)
+		for (glm::vec3& velocity : m_world->velocities)
 		{
 			velocity.y += 10.0f;
 		}
@@ -180,10 +182,10 @@ void Application::Motion(int x, int y)
 	// when the right mouse button is down, rotate the camera based on mouse movement
 	if (InputManager::IsMouseButtonDown(GLUT_RIGHT_BUTTON))
 	{
-		IVec3 currentMousePosition = IVec3(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y), 0);
-		IVec3 mouseOffset = currentMousePosition - m_lockedMousePosition;
+		glm::ivec3 currentMousePosition = glm::ivec3(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y), 0);
+		glm::ivec3 mouseOffset = currentMousePosition - m_lockedMousePosition;
 
-		m_camera->OffsetRotation(Vec3((float)mouseOffset.y, (float)(-mouseOffset.x), 0.0f) * 0.01f);
+		m_camera->OffsetRotation(glm::vec3((float)mouseOffset.y, (float)(-mouseOffset.x), 0.0f) * 0.01f);
 
 		// relock the cursor
 		SetCursorPos(m_lockedMousePosition.x, m_lockedMousePosition.y);
@@ -389,7 +391,7 @@ void Application::DrawUI()
 	ImGui::Text("Push Objects");
 	if (ImGui::Button("Push Left"))
 	{
-		for (Vec3& velocity : m_world->velocities)
+		for (glm::vec3& velocity : m_world->velocities)
 		{
 			velocity.x -= 10.0f;
 		}
@@ -397,14 +399,14 @@ void Application::DrawUI()
 	ImGui::SameLine();
 	if (ImGui::Button("Push Right"))
 	{
-		for (Vec3& velocity : m_world->velocities)
+		for (glm::vec3& velocity : m_world->velocities)
 		{
 			velocity.x += 10.0f;
 		}
 	}
 	if (ImGui::Button("Push Forward"))
 	{
-		for (Vec3& velocity : m_world->velocities)
+		for (glm::vec3& velocity : m_world->velocities)
 		{
 			velocity.z += 10.0f;
 		}
@@ -412,14 +414,14 @@ void Application::DrawUI()
 	ImGui::SameLine();
 	if (ImGui::Button("Push Back"))
 	{
-		for (Vec3& velocity : m_world->velocities)
+		for (glm::vec3& velocity : m_world->velocities)
 		{
 			velocity.z -= 10.0f;
 		}
 	}
 	if (ImGui::Button("Push Up"))
 	{
-		for (Vec3& velocity : m_world->velocities)
+		for (glm::vec3& velocity : m_world->velocities)
 		{
 			velocity.y += 10.0f;
 		}
@@ -427,7 +429,7 @@ void Application::DrawUI()
 	ImGui::SameLine();
 	if (ImGui::Button("Push Down"))
 	{
-		for (Vec3& velocity : m_world->velocities)
+		for (glm::vec3& velocity : m_world->velocities)
 		{
 			velocity.y -= 10.0f;
 		}
@@ -499,31 +501,31 @@ void Application::DrawWalls()
 		glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
 
 		// Draw the left side wall
-		Vec3 leftSideWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
-		Vec3 leftSideWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
-		Vec3 leftSideWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
-		Vec3 leftSideWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
+		glm::vec3 leftSideWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
+		glm::vec3 leftSideWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
+		glm::vec3 leftSideWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
+		glm::vec3 leftSideWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
 		DrawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
 
 		// Draw the right side wall
-		Vec3 rightSideWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
-		Vec3 rightSideWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
-		Vec3 rightSideWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
-		Vec3 rightSideWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
+		glm::vec3 rightSideWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
+		glm::vec3 rightSideWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
+		glm::vec3 rightSideWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
+		glm::vec3 rightSideWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
 		DrawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
 
 		// Draw the back wall
-		Vec3 backWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
-		Vec3 backWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
-		Vec3 backWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
-		Vec3 backWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
+		glm::vec3 backWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
+		glm::vec3 backWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
+		glm::vec3 backWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
+		glm::vec3 backWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
 		DrawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
 
 		// Draw the front wall
-		Vec3 frontWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
-		Vec3 frontWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
-		Vec3 frontWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
-		Vec3 frontWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
+		glm::vec3 frontWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
+		glm::vec3 frontWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
+		glm::vec3 frontWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
+		glm::vec3 frontWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
 		DrawQuad(frontWallV1, frontWallV2, frontWallV3, frontWallV4);
 
 		glEnable(GL_LIGHTING);
@@ -536,10 +538,10 @@ void Application::DrawObjects()
 
 	for (size_t i = 0; i < m_world->SphereCount(); i++)
 	{
-		const Vec3& position = m_world->positions[i];
-		const Vec3& color = m_world->colors[i];
+		const glm::vec3& position = m_world->positions[i];
+		const glm::vec3& color = m_world->colors[i];
 
-		Vec3 finalColor;
+		glm::vec3 finalColor;
 		if (m_gridCellColouring)
 		{
 			size_t cellIndex = m_world->grid->CellToID(m_world->grid->WorldToCell(position));
@@ -547,10 +549,10 @@ void Application::DrawObjects()
 		}
 		else
 		{
-			const Vec3& velocity = m_world->velocities[i];
+			const glm::vec3& velocity = m_world->velocities[i];
 
-			float t = velocity.sqrMagnitude() / 1600.0f;
-			finalColor = color + (Vec3(1.0f) - color) * t;
+			float t = glm::dot(velocity, velocity) / 1600.0f;
+			finalColor = glm::mix(color, glm::vec3(1.0f), t);
 		}
 
 		glPushMatrix();
@@ -564,7 +566,7 @@ void Application::DrawObjects()
 	}
 }
 
-void Application::DrawQuad(const Vec3& v1, const Vec3& v2, const Vec3& v3, const Vec3& v4)
+void Application::DrawQuad(const glm::vec3& v1, const glm::vec3& v2, const glm::vec3& v3, const glm::vec3& v4)
 {
 	glBegin(GL_QUADS);
 	glVertex3f(v1.x, v1.y, v1.z);

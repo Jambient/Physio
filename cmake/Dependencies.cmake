@@ -16,6 +16,20 @@ FetchContent_Declare(enkiTS
 )
 FetchContent_MakeAvailable(enkiTS)
 
+# glm maths, header only
+set(GLM_BUILD_LIBRARY OFF)
+set(GLM_BUILD_TESTS OFF)
+set(GLM_BUILD_INSTALL OFF)
+
+FetchContent_Declare(glm
+    URL https://github.com/g-truc/glm/archive/refs/tags/1.0.3.tar.gz
+    URL_HASH SHA256=6775e47231a446fd086d660ecc18bcd076531cfedd912fbd66e576b118607001
+    SYSTEM
+    EXCLUDE_FROM_ALL
+)
+FetchContent_MakeAvailable(glm)
+target_compile_definitions(glm INTERFACE GLM_FORCE_XYZW_ONLY)
+
 # freeglut (TODO: replace later)
 set(FREEGLUT_BUILD_SHARED_LIBS OFF)
 set(FREEGLUT_BUILD_STATIC_LIBS ON)

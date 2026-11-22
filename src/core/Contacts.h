@@ -1,5 +1,5 @@
 #pragma once
-#include "Vec3.h"
+#include <glm/vec3.hpp>
 #include <cstdint>
 #include <vector>
 
@@ -7,7 +7,7 @@ struct CollisionManifold
 {
 	uint32_t sphereA;
 	uint32_t sphereB;
-	Vec3 normal;
+	glm::vec3 normal;
 	float normalImpulse;
 	float targetVelocity;
 };
@@ -15,7 +15,7 @@ struct CollisionManifold
 // planes are used for the walls and floor
 struct Plane
 {
-	Vec3 normal;
+	glm::vec3 normal;
 	float distance;
 };
 constexpr uint32_t planeCount = 5;

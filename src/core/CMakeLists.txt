@@ -11,7 +11,6 @@ add_library(physio_core STATIC
     Contacts.h
     Definitions.h
     ImpulseCache.h
-    IVec3.h
     MemoryTracker.h
     PhysicsConfig.h
     Profiler.h
@@ -19,7 +18,6 @@ add_library(physio_core STATIC
     TrackerMacros.h
     TrackerOverrides.h
     UniformGrid.h
-    Vec3.h
     World.h
 )
 
@@ -27,5 +25,5 @@ target_include_directories(physio_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(physio_core PUBLIC
     $<$<CONFIG:Debug>:MEMORY_TRACKING>
 )
-target_link_libraries(physio_core PUBLIC enkiTS)
+target_link_libraries(physio_core PUBLIC enkiTS glm::glm)
 target_link_libraries(physio_core PRIVATE physio_options)

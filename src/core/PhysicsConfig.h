@@ -1,6 +1,6 @@
 #pragma once
 #include <thread>
-#include "Vec3.h"
+#include <glm/vec3.hpp>
 
 struct PhysicsConfig
 {
@@ -32,6 +32,6 @@ struct PhysicsConfig
 	float gravity = -19.81f;
 
 	// The walls of the scene on the x and z axes (y is ignored)
-	Vec3 boundsMin = Vec3(-10.0f, 0.0f, -30.0f);
-	Vec3 boundsMax = Vec3(30.0f, 0.0f, 30.0f);
+	glm::vec3 boundsMin = glm::vec3(-10.0f, 0.0f, -30.0f);
+	glm::vec3 boundsMax = glm::vec3(30.0f, 0.0f, 30.0f);
 };

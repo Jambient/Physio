@@ -10,7 +10,6 @@ add_executable(physio_app
     Callbacks.h
     Camera.h
     InputManager.h
-    Quaternion.h
 )
 
 target_link_libraries(physio_app PRIVATE physio_core imgui physio_options)

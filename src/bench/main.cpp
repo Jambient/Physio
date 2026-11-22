@@ -124,7 +124,7 @@ double Percentile(const std::vector<double>& sortedValues, double percent)
 double PositionChecksum(const World& world)
 {
 	double checksum = 0.0;
-	for (const Vec3& position : world.positions)
+	for (const glm::vec3& position : world.positions)
 	{
 		checksum += position.x + position.y + position.z;
 	}

@@ -1,9 +1,10 @@
 #include "UniformGrid.h"
 #include <algorithm>
+#include <cmath>
 
 #include "TrackerMacros.h"
 
-Vec3 hsvToRgb(float h, float s, float v) {
+glm::vec3 hsvToRgb(float h, float s, float v) {
 	float c = v * s;
 	float x = c * (1.0f - fabsf(fmodf(h * 6.0f, 2.0f) - 1.0f));
 	float m = v - c;
@@ -24,14 +25,14 @@ static uint32_t hash3D(int x, int y, int z) {
 	return h;
 }
 
-UniformGrid::UniformGrid(const Vec3& minPos, const Vec3& maxPos, float newCellSize)
+UniformGrid::UniformGrid(const glm::vec3& minPos, const glm::vec3& maxPos, float newCellSize)
 {
 	minPosition = minPos;
 	worldSize = maxPos - minPos;
 	SetCellSize(newCellSize);
 }
 
-void UniformGrid::SetMinMax(const Vec3& minPos, const Vec3& maxPos)
+void UniformGrid::SetMinMax(const glm::vec3& minPos, const glm::vec3& maxPos)
 {
 	minPosition = minPos;
 	worldSize = maxPos - minPos;
@@ -40,7 +41,7 @@ void UniformGrid::SetMinMax(const Vec3& minPos, const Vec3& maxPos)
 void UniformGrid::SetCellSize(float newCellSize)
 {
 	// at least one cell on each axis, even for an empty world
-	resolution = IVec3(
+	resolution = glm::ivec3(
 		std::max(1, static_cast<int>(ceil(worldSize.x / newCellSize))),
 		std::max(1, static_cast<int>(ceil(worldSize.y / newCellSize))),
 		std::max(1, static_cast<int>(ceil(worldSize.z / newCellSize)))
@@ -48,41 +49,41 @@ void UniformGrid::SetCellSize(float newCellSize)
 	cellSize = newCellSize;
 }
 
-IVec3 UniformGrid::WorldToCell(const Vec3& worldPosition)
+glm::ivec3 UniformGrid::WorldToCell(const glm::vec3& worldPosition)
 {
 	// clamped so positions outside the grid land in the nearest edge cell
-	Vec3 relative = (worldPosition - minPosition) / cellSize;
-	return IVec3(
+	glm::vec3 relative = (worldPosition - minPosition) / cellSize;
+	return glm::ivec3(
 		std::clamp(static_cast<int>(floor(relative.x)), 0, resolution.x - 1),
 		std::clamp(static_cast<int>(floor(relative.y)), 0, resolution.y - 1),
 		std::clamp(static_cast<int>(floor(relative.z)), 0, resolution.z - 1)
 	);
 }
 
-size_t UniformGrid::CellToID(const IVec3& cellPosition)
+size_t UniformGrid::CellToID(const glm::ivec3& cellPosition)
 {
 	return static_cast<size_t>(cellPosition.z) * resolution.x * resolution.y + cellPosition.y * resolution.x + cellPosition.x;
 }
 
-IVec3 UniformGrid::IDToCell(size_t ID)
+glm::ivec3 UniformGrid::IDToCell(size_t ID)
 {
-	return IVec3(
+	return glm::ivec3(
 		static_cast<int>(ID % resolution.x),
 		static_cast<int>(ID / resolution.x % resolution.y),
 		static_cast<int>(ID / (resolution.x * resolution.y))
 	);
 }
 
-bool UniformGrid::InBounds(const IVec3& cellPosition)
+bool UniformGrid::InBounds(const glm::ivec3& cellPosition)
 {
 	return cellPosition.x >= 0 && cellPosition.x < resolution.x &&
 		cellPosition.y >= 0 && cellPosition.y < resolution.y &&
 		cellPosition.z >= 0 && cellPosition.z < resolution.z;
 }
 
-Vec3 UniformGrid::IndexToColor(size_t cellIndex)
+glm::vec3 UniformGrid::IndexToColor(size_t cellIndex)
 {
-	IVec3 cell = IDToCell(cellIndex);
+	glm::ivec3 cell = IDToCell(cellIndex);
 	uint32_t h = hash3D(cell.x, cell.y, cell.z);
 
 	float hue = (h % 360) / 360.0f;

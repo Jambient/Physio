@@ -6,8 +6,8 @@
 #include "GL/freeglut.h"
 #include <algorithm>
 #include <map>
-#include "Vec3.h"
-#include "Quaternion.h"
+#include <glm/vec3.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 /**
  * @class Camera
@@ -21,55 +21,55 @@ public:
 	 * @param position The intial position of the camera. Default is [0, 0, 0]
 	 * @param rotation The intial rotation of the camera. Default is [0, 0, 0]
 	 */
-	Camera(const Vec3& position = Vec3(0.0f, 0.0f, 0.0f), const Vec3& rotation = Vec3(0.0f, 0.0f, 0.0f));
+	Camera(const glm::vec3& position = glm::vec3(0.0f, 0.0f, 0.0f), const glm::vec3& rotation = glm::vec3(0.0f, 0.0f, 0.0f));
 
 	/**
 	 * @brief Gets the position of the camera.
 	 * @return The current position of the camera.
 	 */
-	Vec3 GetPosition() const { return m_position; }
+	glm::vec3 GetPosition() const { return m_position; }
 
 	/**
 	 * @brief Gets the forward vector of the camera. Also referred to as the look vector.
 	 * @return The current forward vector of the camera.
 	 */
-	Vec3 GetForwardVector() { return RotateVector(Vec3(0.0f, 0.0f, 1.0f), m_rotation); }
+	glm::vec3 GetForwardVector() { return RotateVector(glm::vec3(0.0f, 0.0f, 1.0f), m_rotation); }
 
 	/**
 	 * @brief Gets the up vector of the camera.
 	 * @return The current up vector of the camera.
 	 */
-	Vec3 GetUpVector() { return RotateVector(Vec3(0.0f, 1.0f, 0.0f), m_rotation); }
+	glm::vec3 GetUpVector() { return RotateVector(glm::vec3(0.0f, 1.0f, 0.0f), m_rotation); }
 
 	/**
 	 * @brief Gets the right vector of the camera.
 	 * @return The current right vector of the camera.
 	 */
-	Vec3 GetRightVector();
+	glm::vec3 GetRightVector();
 
 	/**
 	 * @brief Sets the position of the camera.
 	 * @param position The new position.
 	 */
-	void SetPosition(const Vec3& position) { m_position = position; }
+	void SetPosition(const glm::vec3& position) { m_position = position; }
 
 	/**
 	 * @brief Offsets the position of the camera.
 	 * @param offset The position offset to apply.
 	 */
-	void OffsetPosition(const Vec3& offset) { m_position += offset; }
+	void OffsetPosition(const glm::vec3& offset) { m_position += offset; }
 
 	/**
 	 * @brief Sets the rotation of the camera.
 	 * @param rotation The new rotation.
 	 */
-	void SetRotation(const Vec3& rotation) { m_rotation = rotation; }
+	void SetRotation(const glm::vec3& rotation) { m_rotation = rotation; }
 
 	/**
 	 * @brief Offsets the rotation of the camera.
 	 * @param offset The rotation offset to apply.
 	 */
-	void OffsetRotation(const Vec3& offset) { m_rotation += offset; m_rotation.x = std::min(std::max(m_rotation.x, -89.0f), 89.0f); }
+	void OffsetRotation(const glm::vec3& offset) { m_rotation += offset; m_rotation.x = std::min(std::max(m_rotation.x, -89.0f), 89.0f); }
 
 	/**
 	 * @brief Updates the camera using gluLookAt based on the current camera mode and updates a passed view matrix.
@@ -82,11 +82,11 @@ public:
 	 * @param rotation The rotation to apply.
 	 * @return The vector with the rotation applied.
 	 */
-	Vec3 RotateVector(const Vec3& vector, const Vec3& rotation);
+	glm::vec3 RotateVector(const glm::vec3& vector, const glm::vec3& rotation);
 
 private:
-	Vec3 m_position; /* The current camera position. */
-	Vec3 m_rotation; /* The current camera rotation. */
+	glm::vec3 m_position; /* The current camera position. */
+	glm::vec3 m_rotation; /* The current camera rotation. */
 	//glm::mat4 projectionMatrix; /* The current projection matrix. */
 	//glm::mat4 viewMatrix; /* The current view matrix. */
 };

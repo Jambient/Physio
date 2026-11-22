@@ -23,9 +23,9 @@ void SpawnSpheres(World& world, int sphereCount, uint32_t seed)
 		const float y = spawnY(rng);
 		const float z = spawnZ(rng);
 
-		Vec3 position = Vec3(x, y, z);
-		Vec3 velocity = Vec3(spawnVelocityX(rng), 0.0f, 0.0f);
-		Vec3 color = Vec3(0.1f, 0.1f, 1.0f);
+		glm::vec3 position = glm::vec3(x, y, z);
+		glm::vec3 velocity = glm::vec3(spawnVelocityX(rng), 0.0f, 0.0f);
+		glm::vec3 color = glm::vec3(0.1f, 0.1f, 1.0f);
 
 		world.AddSphere(position, velocity, color);
 	}
