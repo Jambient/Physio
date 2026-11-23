@@ -1,6 +1,7 @@
 #include "Camera.h"
-#include <iostream>
 #include <glm/geometric.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 Camera::Camera(const glm::vec3& position, const glm::vec3& rotation)
 {
@@ -8,24 +9,18 @@ Camera::Camera(const glm::vec3& position, const glm::vec3& rotation)
 	m_rotation = rotation;
 }
 
-glm::vec3 Camera::GetRightVector()
+glm::vec3 Camera::GetRightVector() const
 {
-	return glm::cross(RotateVector(glm::vec3(0.0f, 0.0f, 1.0f), m_rotation), RotateVector(glm::vec3(0.0f, 1.0f, 0.0f), m_rotation));
+	return glm::cross(GetForwardVector(), GetUpVector());
 }
 
-void Camera::Update()
+glm::mat4 Camera::GetViewMatrix() const
 {
-	// calculate vectors based on rotation
-	glm::vec3 lookVector = RotateVector(glm::vec3(0.0f, 0.0f, 1.0f), m_rotation);
-	glm::vec3 upVector = RotateVector(glm::vec3(0.0f, 1.0f, 0.0f), m_rotation);
-	
-	glm::vec3 center = m_position + lookVector;
-	gluLookAt(m_position.x, m_position.y, m_position.z, center.x, center.y, center.z, upVector.x, upVector.y, upVector.z);
+	return glm::lookAt(m_position, m_position + GetForwardVector(), GetUpVector());
 }
 
 glm::vec3 Camera::RotateVector(const glm::vec3& vector, const glm::vec3& rotation)
 {
 	glm::quat quatRotation = glm::quat(glm::radians(rotation));
-	glm::vec3 rotatedVector = quatRotation * vector;
-	return rotatedVector;
+	return quatRotation * vector;
 }

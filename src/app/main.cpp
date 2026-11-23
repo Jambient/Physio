@@ -1,28 +1,21 @@
-#include <chrono>
-#include <GL/glut.h>
-#include <GL/freeglut.h>
-#include "imgui.h"
-#include "imgui_impl_glut.h"
-#include "imgui_impl_opengl2.h"
+#include <exception>
+#include <iostream>
 
 #include "Application.h"
 #include "TrackerMacros.h"
 
-Application* g_app;
-
-// the main function. 
-int main(int argc, char* argv[]) 
+int main(int argc, char* argv[])
 {
-	g_app = new Application(argc, argv);
-
-	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
-	glutMainLoop();
-
-	delete g_app;
-
-	ImGui_ImplOpenGL2_Shutdown();
-	ImGui_ImplGLUT_Shutdown();
-	ImGui::DestroyContext();
+	try
+	{
+		Application app(argc, argv);
+		app.Run();
+	}
+	catch (const std::exception& error)
+	{
+		std::cerr << error.what() << "\n";
+		return 1;
+	}
 
 	return 0;
 }

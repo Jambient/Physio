@@ -1,21 +1,23 @@
-#include <GL/glut.h>
-#include <GL/freeglut.h>
+#include <glad/gl.h>
+#include <GLFW/glfw3.h>
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/packing.hpp>
 
 #include "Application.h"
 #include "Callbacks.h"
 #include "Definitions.h"
 #include "World.h"
-#include "InputManager.h"
 #include "Camera.h"
 #include "imgui.h"
-#include "imgui_impl_glut.h"
-#include "imgui_impl_opengl2.h"
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_opengl3.h"
 #include "Profiler.h"
 #include "MemoryTracker.h"
 #include "Scene.h"
@@ -24,10 +26,27 @@
 
 using namespace std::chrono;
 
+// error handling for glfw and opengl
+namespace
+{
+	void PrintGlfwError(int code, const char* description)
+	{
+		std::cerr << "GLFW error " << code << ": " << description << "\n";
+	}
+
+#ifndef NDEBUG
+	void GLAD_API_PTR PrintGLMessage(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam)
+	{
+		std::cerr << "OpenGL: " << message << "\n";
+	}
+#endif
+}
+
 Application::Application(int argc, char* argv[])
 {
 	ParseOptions(argc, argv);
-	InitGL(argc, argv);
+
+	InitWindow(std::filesystem::absolute(argv[0]).parent_path() / "shaders");
 
 	m_world = new World();
 	InitScene();
@@ -41,6 +60,30 @@ Application::~Application()
 {
 	delete m_world;
 	delete m_camera;
+	delete m_renderer;
+
+	ImGui_ImplOpenGL3_Shutdown();
+	ImGui_ImplGlfw_Shutdown();
+	ImGui::DestroyContext();
+
+	glfwDestroyWindow(m_window);
+	glfwTerminate();
+}
+
+void Application::Run()
+{
+	while (!glfwWindowShouldClose(m_window))
+	{
+		glfwPollEvents();
+		Profiler::Get().BeginFrame();
+
+		{
+			PROFILE_SCOPE("Update");
+			Update();
+		}
+
+		Display();
+	}
 }
 
 void Application::Update()
@@ -48,9 +91,6 @@ void Application::Update()
 	const steady_clock::time_point now = steady_clock::now();
 	const duration<float> frameTime = now - m_lastUpdateTime;
 	m_lastUpdateTime = now;
-
-	// clamp so a slow frame can't queue up more steps than we allow, otherwise each
-	// frame would take longer than the last trying to catch up
 	m_timeAccumulator += std::min(frameTime.count(), fixedTimeStep * maxStepsPerFrame);
 
 	{
@@ -65,23 +105,24 @@ void Application::Update()
 		}
 	}
 
-	// update camera position based on input
-	glm::vec3 cameraForwardVector = m_camera->GetForwardVector();
-	glm::vec3 cameraRightVector = m_camera->GetRightVector();
-	glm::vec3 cameraUpVector = m_camera->GetUpVector();
+	UpdateCamera(frameTime.count());
+}
 
-	if (InputManager::IsKeyDown('w'))
-		m_camera->OffsetPosition(cameraForwardVector);
-	if (InputManager::IsKeyDown('s'))
-		m_camera->OffsetPosition(-cameraForwardVector);
-	if (InputManager::IsKeyDown('a'))
-		m_camera->OffsetPosition(-cameraRightVector);
-	if (InputManager::IsKeyDown('d'))
-		m_camera->OffsetPosition(cameraRightVector);
-	if (InputManager::IsKeyDown('e'))
-		m_camera->OffsetPosition(cameraUpVector);
-	if (InputManager::IsKeyDown('q'))
-		m_camera->OffsetPosition(-cameraUpVector);
+void Application::UpdateCamera(float deltaTime)
+{
+	if (ImGui::GetIO().WantCaptureKeyboard) return;
+
+	const float distance = cameraSpeed * deltaTime;
+	const glm::vec3 forward = m_camera->GetForwardVector() * distance;
+	const glm::vec3 right = m_camera->GetRightVector() * distance;
+	const glm::vec3 up = m_camera->GetUpVector() * distance;
+
+	if (glfwGetKey(m_window, GLFW_KEY_W) == GLFW_PRESS) m_camera->OffsetPosition(forward);
+	if (glfwGetKey(m_window, GLFW_KEY_S) == GLFW_PRESS) m_camera->OffsetPosition(-forward);
+	if (glfwGetKey(m_window, GLFW_KEY_A) == GLFW_PRESS) m_camera->OffsetPosition(-right);
+	if (glfwGetKey(m_window, GLFW_KEY_D) == GLFW_PRESS) m_camera->OffsetPosition(right);
+	if (glfwGetKey(m_window, GLFW_KEY_E) == GLFW_PRESS) m_camera->OffsetPosition(up);
+	if (glfwGetKey(m_window, GLFW_KEY_Q) == GLFW_PRESS) m_camera->OffsetPosition(-up);
 }
 
 void Application::Display()
@@ -94,21 +135,33 @@ void Application::Display()
 	{
 		PROFILE_SCOPE("Render");
 
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		glLoadIdentity();
-		m_camera->Update();
+		int width = 0, height = 0;
+		glfwGetFramebufferSize(m_window, &width, &height);
 
-		DrawWalls();
-		DrawObjects();
+		// make sure the window isnt minimised
+		if (width > 0 && height > 0)
+		{
+			const float aspect = static_cast<float>(width) / static_cast<float>(height);
+			const glm::mat4 projection = glm::perspective(glm::radians(45.0f), aspect, 0.1f, 300.0f);
 
-		ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
-		glFlush();
+			m_renderer->BeginFrame(width, height, m_camera->GetViewMatrix(), projection);
+
+			BuildSphereInstances();
+			m_renderer->DrawSpheres(m_sphereInstances, m_world->config.sphereRadius, m_showQuads);
+
+			if (m_showWalls)
+			{
+				m_renderer->DrawWalls(m_world->config.boundsMin, m_world->config.boundsMax, 50.0f);
+			}
+		}
+
+		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 	}
 
 	{
 		// timed separately because it can wait for vsync and the GPU
 		PROFILE_SCOPE("Swap Buffers");
-		glutSwapBuffers();
+		glfwSwapBuffers(m_window);
 	}
 
 	Profiler::Get().EndFrame();
@@ -116,24 +169,38 @@ void Application::Display()
 	UpdateRecording();
 }
 
-void Application::Idle()
+void Application::BuildSphereInstances()
 {
-	// a frame runs from here until the end of Display
-	Profiler::Get().BeginFrame();
+	PROFILE_SCOPE("Build Instances");
 
+	const size_t sphereCount = m_world->SphereCount();
+	m_sphereInstances.resize(sphereCount);
+
+	for (size_t i = 0; i < sphereCount; i++)
 	{
-		PROFILE_SCOPE("Update");
-		Update();
-	}
+		const glm::vec3& position = m_world->positions[i];
 
-	glutPostRedisplay();
+		glm::vec3 colour;
+		if (m_gridCellColouring)
+		{
+			size_t cellIndex = m_world->grid->CellToID(m_world->grid->WorldToCell(position));
+			colour = m_world->grid->IndexToColor(cellIndex);
+		}
+		else
+		{
+			// fade to white as the sphere speeds up
+			const glm::vec3& velocity = m_world->velocities[i];
+			float t = glm::dot(velocity, velocity) / 1600.0f;
+			colour = glm::mix(m_world->colors[i], glm::vec3(1.0f), t);
+		}
+
+		m_sphereInstances[i] = { position, glm::packUnorm4x8(glm::vec4(colour, 1.0f)) };
+	}
 }
 
-void Application::KeyboardDown(unsigned char key, int x, int y)
+void Application::OnKey(int key, int action)
 {
-	InputManager::OnKeyboardDown(key);
-
-	if (key == ' ')
+	if (key == GLFW_KEY_SPACE && action == GLFW_PRESS)
 	{
 		for (glm::vec3& velocity : m_world->velocities)
 		{
@@ -142,106 +209,101 @@ void Application::KeyboardDown(unsigned char key, int x, int y)
 	}
 }
 
-void Application::KeyboardUp(unsigned char key, int x, int y)
+void Application::OnMouseButton(int button, int action)
 {
-	InputManager::OnKeyboardUp(key);
-}
+	if (button != GLFW_MOUSE_BUTTON_RIGHT) return;
 
-void Application::KeyboardSpecialDown(int key, int x, int y)
-{
-	InputManager::OnKeyboardSpecialDown(key);
-}
+	ImGuiIO& io = ImGui::GetIO();
 
-void Application::KeyboardSpecialUp(int key, int x, int y)
-{
-	InputManager::OnKeyboardSpecialUp(key);
-}
-
-void Application::Mouse(int button, int state, int x, int y)
-{
-	InputManager::OnMouseEvent(button, state);
-
-	// if right button is down then hide the cursor and save its position
-	if (button == GLUT_RIGHT_BUTTON && state == GLUT_DOWN)
+	if (action == GLFW_PRESS)
 	{
-		ShowCursor(FALSE);
-		glutSetCursor(GLUT_CURSOR_NONE);
-		m_lockedMousePosition.x = x + glutGet(GLUT_WINDOW_X);
-		m_lockedMousePosition.y = y + glutGet(GLUT_WINDOW_Y);
+		// CURSOR_DISABLED hides and locks the cursor
+		glfwSetInputMode(m_window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+		glfwGetCursorPos(m_window, &m_lastCursorPosition.x, &m_lastCursorPosition.y);
+		io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
+		m_mouseLook = true;
 	}
-	// if the right button is up then show the cursor again
-	else if (button == GLUT_RIGHT_BUTTON && state == GLUT_UP)
+	else if (action == GLFW_RELEASE)
 	{
-		ShowCursor(TRUE);
-		glutSetCursor(GLUT_CURSOR_LEFT_ARROW);
+		glfwSetInputMode(m_window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+		io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
+		m_mouseLook = false;
 	}
 }
 
-void Application::Motion(int x, int y)
+void Application::OnCursorMove(double x, double y)
 {
-	// when the right mouse button is down, rotate the camera based on mouse movement
-	if (InputManager::IsMouseButtonDown(GLUT_RIGHT_BUTTON))
-	{
-		glm::ivec3 currentMousePosition = glm::ivec3(x + glutGet(GLUT_WINDOW_X), y + glutGet(GLUT_WINDOW_Y), 0);
-		glm::ivec3 mouseOffset = currentMousePosition - m_lockedMousePosition;
+	if (!m_mouseLook) return;
 
-		m_camera->OffsetRotation(glm::vec3((float)mouseOffset.y, (float)(-mouseOffset.x), 0.0f) * 0.01f);
+	const glm::dvec2 position(x, y);
+	const glm::vec2 offset = glm::vec2(position - m_lastCursorPosition);
+	m_lastCursorPosition = position;
 
-		// relock the cursor
-		SetCursorPos(m_lockedMousePosition.x, m_lockedMousePosition.y);
-	}
+	m_camera->OffsetRotation(glm::vec3(offset.y, -offset.x, 0.0f) * mouseSensitivity);
 }
 
-void Application::InitGL(int argc, char* argv[])
+void Application::InitWindow(const std::filesystem::path& shaderDirectory)
 {
-	Callbacks::Init(this);
-	glutInit(&argc, argv);
-	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
-	glutInitWindowSize(1920, 1080);
-	glutCreateWindow("Simple Physics Simulation");
-	SetVSync(m_vsync);
+	// initialise glfw
+	glfwSetErrorCallback(PrintGlfwError);
+	if (!glfwInit())
+	{
+		throw std::runtime_error("Failed to initialise GLFW");
+	}
+
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
+	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#ifndef NDEBUG
+	glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+#endif
+
+	// create glfw window
+	m_window = glfwCreateWindow(1920, 1080, "Sphere Physics Simulation", nullptr, nullptr);
+	if (m_window == nullptr)
+	{
+		glfwTerminate();
+		throw std::runtime_error("Failed to create an OpenGL 4.6 window");
+	}
+
+	glfwMakeContextCurrent(m_window);
+	glfwSwapInterval(m_vsync ? 1 : 0);
+
+	// load opengl functions from glad
+	if (gladLoadGL(glfwGetProcAddress) == 0)
+	{
+		throw std::runtime_error("Failed to load OpenGL functions");
+	}
+
+#ifndef NDEBUG
+	glEnable(GL_DEBUG_OUTPUT);
+	glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+	glDebugMessageCallback(PrintGLMessage, nullptr);
+	glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
+#endif
+
+	if (glfwRawMouseMotionSupported())
+	{
+		glfwSetInputMode(m_window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+	}
+
+	// installed before imgui so it calls ours after its own
+	Callbacks::Init(m_window, this);
 
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
-	ImGuiIO& io = ImGui::GetIO(); (void)io;
+	ImGuiIO& io = ImGui::GetIO();
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-	m_glutSphereList = glGenLists(1);
-	glNewList(m_glutSphereList, GL_COMPILE);
-	glutSolidSphere(0.5, 5, 5);
-	glEndList();
+	ImGui_ImplGlfw_InitForOpenGL(m_window, true);
+	ImGui_ImplOpenGL3_Init("#version 460 core");
 
-	ImGui_ImplGLUT_Init();
-	ImGui_ImplOpenGL2_Init();
-
-	ImGui_ImplGLUT_InstallFuncs();
-
-	glutDisplayFunc(Callbacks::Display);
-	glutIdleFunc(Callbacks::Idle);
-	glutKeyboardFunc(Callbacks::KeyboardDown);
-	glutKeyboardUpFunc(Callbacks::KeyboardUp);
-	glutSpecialFunc(Callbacks::KeyboardSpecialDown);
-	glutSpecialUpFunc(Callbacks::KeyboardSpecialUp);
-	glutMouseFunc(Callbacks::Mouse);
-	glutMotionFunc(Callbacks::Motion);
-
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-
-	gluPerspective(45.0, 1920.0 / 1080.0, 0.1, 300.0);
-
-	glMatrixMode(GL_MODELVIEW);
-
-	glEnable(GL_DEPTH_TEST);
-	glEnable(GL_LIGHTING);
-	glEnable(GL_LIGHT0);
-	glEnable(GL_NORMALIZE);
-	glEnable(GL_CULL_FACE);
+	m_renderer = new Renderer(shaderDirectory, MAX_OBJECTS);
 }
 
 void Application::ParseOptions(int argc, char* argv[])
 {
-	// anything not recognised is left for glutInit, which has its own options
+	// anything not recognised is ignored
 	for (int i = 1; i < argc; i++)
 	{
 		const std::string arg = argv[i];
@@ -257,10 +319,15 @@ void Application::ParseOptions(int argc, char* argv[])
 
 		try
 		{
+			// initial starting sphere count
 			if (arg == "--spheres") m_sphereCount = std::clamp(std::stoi(value), 1, MAX_OBJECTS);
+			// seed used for randomised spawning
 			else if (arg == "--seed") m_seed = std::stoi(value);
+			// the number of frames to record the application for
 			else if (arg == "--record") m_recordFrames = std::max(std::stoi(value), 0);
+			// the amount of frames the application should run for, before recording is started
 			else if (arg == "--warmup") m_recordWarmupFrames = std::max(std::stoi(value), 1);
+			// the file path where the csv data should be written
 			else if (arg == "--out") m_recordFile = value;
 			else continue;
 		}
@@ -286,22 +353,11 @@ void Application::UpdateRecording()
 	}
 	else if (profiler.IsRecording() && profiler.GetRecordedFrames().size() >= static_cast<size_t>(m_recordFrames))
 	{
+		// once recording is finished the window should be closed
 		profiler.SetRecording(false);
 		profiler.WriteCSV(m_recordFile);
 		std::cout << "Recorded " << m_recordFrames << " frames to " << m_recordFile << "\n";
-		glutLeaveMainLoop();
-	}
-}
-
-void Application::SetVSync(bool enabled)
-{
-	// wglSwapIntervalEXT is a WGL extension, so it has to be looked up at runtime once a context exists
-	using SwapIntervalFunction = BOOL(WINAPI*)(int);
-	static auto swapInterval = reinterpret_cast<SwapIntervalFunction>(wglGetProcAddress("wglSwapIntervalEXT"));
-
-	if (swapInterval != nullptr)
-	{
-		swapInterval(enabled ? 1 : 0);
+		glfwSetWindowShouldClose(m_window, GLFW_TRUE);
 	}
 }
 
@@ -315,8 +371,8 @@ void Application::DrawUI()
 	auto now = steady_clock::now();
 	const duration<float> runningTime = now - m_applicationStartTime;
 
-	ImGui_ImplOpenGL2_NewFrame();
-	ImGui_ImplGLUT_NewFrame();
+	ImGui_ImplOpenGL3_NewFrame();
+	ImGui_ImplGlfw_NewFrame();
 	ImGui::NewFrame();
 	ImGuiIO& io = ImGui::GetIO();
 
@@ -364,9 +420,10 @@ void Application::DrawUI()
 	ImGui::Begin("Rendering Settings");
 	ImGui::Checkbox("Show Grid Cell Colours", &m_gridCellColouring);
 	ImGui::Checkbox("Show Walls", &m_showWalls);
+	ImGui::Checkbox("Show Impostor Quads", &m_showQuads);
 	if (ImGui::Checkbox("VSync", &m_vsync))
 	{
-		SetVSync(m_vsync);
+		glfwSwapInterval(m_vsync ? 1 : 0);
 	}
 	ImGui::End();
 
@@ -487,93 +544,6 @@ void Application::DrawUI()
 	ImGui::End();
 
 	ImGui::Render();
-}
-
-void Application::DrawWalls()
-{
-	if (m_showWalls)
-	{
-		glDisable(GL_LIGHTING);
-
-		//Draw the side wall
-		GLfloat diffuseMaterial[] = { 0.2f, 0.2f, 0.2f, 1.0f };
-		glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
-		glColor3f(0.5f, 0.5f, 0.5f); // Set the wall color
-
-		// Draw the left side wall
-		glm::vec3 leftSideWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
-		glm::vec3 leftSideWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
-		glm::vec3 leftSideWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
-		glm::vec3 leftSideWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
-		DrawQuad(leftSideWallV1, leftSideWallV2, leftSideWallV3, leftSideWallV4);
-
-		// Draw the right side wall
-		glm::vec3 rightSideWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
-		glm::vec3 rightSideWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
-		glm::vec3 rightSideWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
-		glm::vec3 rightSideWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
-		DrawQuad(rightSideWallV1, rightSideWallV2, rightSideWallV3, rightSideWallV4);
-
-		// Draw the back wall
-		glm::vec3 backWallV1(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMin.z);
-		glm::vec3 backWallV2(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMin.z);
-		glm::vec3 backWallV3(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMin.z);
-		glm::vec3 backWallV4(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMin.z);
-		DrawQuad(backWallV1, backWallV2, backWallV3, backWallV4);
-
-		// Draw the front wall
-		glm::vec3 frontWallV1(m_world->config.boundsMin.x, 0.0f, m_world->config.boundsMax.z);
-		glm::vec3 frontWallV2(m_world->config.boundsMin.x, 50.0f, m_world->config.boundsMax.z);
-		glm::vec3 frontWallV3(m_world->config.boundsMax.x, 50.0f, m_world->config.boundsMax.z);
-		glm::vec3 frontWallV4(m_world->config.boundsMax.x, 0.0f, m_world->config.boundsMax.z);
-		DrawQuad(frontWallV1, frontWallV2, frontWallV3, frontWallV4);
-
-		glEnable(GL_LIGHTING);
-	}
-}
-
-void Application::DrawObjects()
-{
-	const float diameter = m_world->config.sphereRadius * 2.0f;
-
-	for (size_t i = 0; i < m_world->SphereCount(); i++)
-	{
-		const glm::vec3& position = m_world->positions[i];
-		const glm::vec3& color = m_world->colors[i];
-
-		glm::vec3 finalColor;
-		if (m_gridCellColouring)
-		{
-			size_t cellIndex = m_world->grid->CellToID(m_world->grid->WorldToCell(position));
-			finalColor = m_world->grid->IndexToColor(cellIndex);
-		}
-		else
-		{
-			const glm::vec3& velocity = m_world->velocities[i];
-
-			float t = glm::dot(velocity, velocity) / 1600.0f;
-			finalColor = glm::mix(color, glm::vec3(1.0f), t);
-		}
-
-		glPushMatrix();
-		glTranslatef(position.x, position.y, position.z);
-		GLfloat diffuseMaterial[] = { finalColor.x, finalColor.y, finalColor.z, 1.0f };
-		glMaterialfv(GL_FRONT, GL_DIFFUSE, diffuseMaterial);
-		glScalef(diameter, diameter, diameter);
-		glRotatef(-90, 1, 0, 0);
-		glCallList(m_glutSphereList);
-		glPopMatrix();
-	}
-}
-
-void Application::DrawQuad(const glm::vec3& v1, const glm::vec3& v2, const glm::vec3& v3, const glm::vec3& v4)
-{
-	glBegin(GL_QUADS);
-	glVertex3f(v1.x, v1.y, v1.z);
-	glVertex3f(v2.x, v2.y, v2.z);
-	glVertex3f(v3.x, v3.y, v3.z);
-	glVertex3f(v4.x, v4.y, v4.z);
-	glEnd();
 }
 
 void Application::DrawProfilerNode(ProfileNode* node)

@@ -1,20 +1,14 @@
 #pragma once
-#ifndef _CALLBACKS_H
-#define _CALLBACKS_H
 
+struct GLFWwindow;
 class Application;
 
+// callback functions for glfw to hook onto
 namespace Callbacks
 {
-	void Init(Application* _app);
+	void Init(GLFWwindow* window, Application* app);
 
-	void Display();
-	void Idle();
-	void KeyboardDown(unsigned char key, int x, int y);
-	void KeyboardUp(unsigned char key, int x, int y);
-	void KeyboardSpecialDown(int key, int x, int y);
-	void KeyboardSpecialUp(int key, int x, int y);
-	void Mouse(int button, int state, int x, int y);
-	void Motion(int x, int y);
+	void Key(GLFWwindow* window, int key, int scancode, int action, int mods);
+	void MouseButton(GLFWwindow* window, int button, int action, int mods);
+	void CursorPosition(GLFWwindow* window, double x, double y);
 }
-#endif //_CALLBACKS_H

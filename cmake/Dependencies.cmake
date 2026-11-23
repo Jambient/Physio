@@ -2,8 +2,6 @@
 
 include(FetchContent)
 
-find_package(OpenGL REQUIRED)
-
 # enkiTS task scheduler
 set(ENKITS_BUILD_C_INTERFACE OFF)
 set(ENKITS_BUILD_EXAMPLES OFF)
@@ -30,24 +28,22 @@ FetchContent_Declare(glm
 FetchContent_MakeAvailable(glm)
 target_compile_definitions(glm INTERFACE GLM_FORCE_XYZW_ONLY)
 
-# freeglut (TODO: replace later)
-set(FREEGLUT_BUILD_SHARED_LIBS OFF)
-set(FREEGLUT_BUILD_STATIC_LIBS ON)
-set(FREEGLUT_BUILD_DEMOS OFF)
+# glfw for the window, context and input
+set(GLFW_BUILD_EXAMPLES OFF)
+set(GLFW_BUILD_TESTS OFF)
+set(GLFW_BUILD_DOCS OFF)
+set(GLFW_INSTALL OFF)
 
-FetchContent_Declare(freeglut
-    URL https://github.com/freeglut/freeglut/archive/refs/tags/v3.8.0.tar.gz
-    URL_HASH SHA256=bc3d5ab1439769f53ce648657227d6f2f6de84d429cb1dbe0e98e0a2e61c4c49
+FetchContent_Declare(glfw
+    URL https://github.com/glfw/glfw/archive/refs/tags/3.5.1.tar.gz
+    URL_HASH SHA256=5234f4f29473e9a06bc7847d8371858dd135d38466eeeaa652fdc9f8f9ff0c20
     SYSTEM
     EXCLUDE_FROM_ALL
 )
-FetchContent_MakeAvailable(freeglut)
+FetchContent_MakeAvailable(glfw)
 
-# required to fix freeglut includes
-add_library(glut INTERFACE)
-target_include_directories(glut SYSTEM INTERFACE ${freeglut_SOURCE_DIR}/include)
-target_compile_definitions(glut INTERFACE FREEGLUT_LIB_PRAGMAS=0)
-target_link_libraries(glut INTERFACE freeglut_static OpenGL::GL OpenGL::GLU)
+# glad for opengl functions
+add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/glad ${CMAKE_BINARY_DIR}/glad)
 
 # no cmake on imgui so it is just downloaded and linked manually
 FetchContent_Declare(imgui
@@ -61,11 +57,11 @@ add_library(imgui STATIC
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_glut.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl2.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
 )
 target_include_directories(imgui SYSTEM PUBLIC
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
 )
-target_link_libraries(imgui PUBLIC glut)
+target_link_libraries(imgui PUBLIC glfw)

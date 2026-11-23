@@ -1,91 +1,46 @@
 #include "Callbacks.h"
-#include "Application.h"
-#include "GL/freeglut.h"
+#include <GLFW/glfw3.h>
 #include "imgui.h"
-#include "imgui_impl_glut.h"
-#include "imgui_impl_opengl2.h"
-#include <iostream>
+#include "Application.h"
+
+#include "TrackerMacros.h"
 
 namespace Callbacks
 {
 	namespace
 	{
-		Application* app = nullptr;
-	}
-
-	void Init(Application* _app)
-	{
-		app = _app;
-	}
-
-	void Display()
-	{
-		if (app != nullptr) {
-			app->Display();
-		}
-	}
-
-	void Idle()
-	{
-		if (app != nullptr)
+		Application* GetApp(GLFWwindow* window)
 		{
-			app->Idle();
+			return static_cast<Application*>(glfwGetWindowUserPointer(window));
 		}
 	}
 
-	void KeyboardDown(unsigned char key, int x, int y)
+	void Init(GLFWwindow* window, Application* app)
 	{
-		ImGui_ImplGLUT_KeyboardFunc(key, x, y);
+		glfwSetWindowUserPointer(window, app);
+		glfwSetKeyCallback(window, Key);
+		glfwSetMouseButtonCallback(window, MouseButton);
+		glfwSetCursorPosCallback(window, CursorPosition);
+	}
 
-		ImGuiIO& io = ImGui::GetIO();
-		if (!io.WantCaptureKeyboard)
+	void Key(GLFWwindow* window, int key, int scancode, int action, int mods)
+	{
+		if (!ImGui::GetIO().WantCaptureKeyboard)
 		{
-			app->KeyboardDown(key, x, y);
+			GetApp(window)->OnKey(key, action);
 		}
 	}
 
-	void KeyboardUp(unsigned char key, int x, int y)
+	void MouseButton(GLFWwindow* window, int button, int action, int mods)
 	{
-		ImGui_ImplGLUT_KeyboardUpFunc(key, x, y);
-		app->KeyboardUp(key, x, y);
-	}
-
-	void KeyboardSpecialDown(int key, int x, int y)
-	{
-		ImGui_ImplGLUT_SpecialFunc(key, x, y);
-
-		ImGuiIO& io = ImGui::GetIO();
-		if (!io.WantCaptureKeyboard)
+		if (action == GLFW_RELEASE || !ImGui::GetIO().WantCaptureMouse)
 		{
-			app->KeyboardSpecialDown(key, x, y);
+			GetApp(window)->OnMouseButton(button, action);
 		}
 	}
 
-	void KeyboardSpecialUp(int key, int x, int y)
+	void CursorPosition(GLFWwindow* window, double x, double y)
 	{
-		ImGui_ImplGLUT_SpecialUpFunc(key, x, y);
-		app->KeyboardSpecialUp(key, x, y);
-	}
-
-	void Mouse(int button, int state, int x, int y)
-	{
-		ImGui_ImplGLUT_MouseFunc(button, state, x, y);
-
-		ImGuiIO& io = ImGui::GetIO();
-		if (!io.WantCaptureMouse)
-		{
-			app->Mouse(button, state, x, y);
-		}
-	}
-
-	void Motion(int x, int y)
-	{
-		ImGui_ImplGLUT_MotionFunc(x, y);
-
-		ImGuiIO& io = ImGui::GetIO();
-		if (!io.WantCaptureMouse)
-		{
-			app->Motion(x, y);
-		}
+		GetApp(window)->OnCursorMove(x, y);
 	}
 }

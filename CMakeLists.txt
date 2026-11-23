@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(Physio
     DESCRIPTION "Optimised multithreaded sphere physics simulation"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 set(CMAKE_CXX_STANDARD 20)
