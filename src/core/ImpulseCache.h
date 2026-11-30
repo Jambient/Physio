@@ -22,6 +22,8 @@ private:
 		float normalImpulse;
 	};
 
+	void CountPairs(const std::vector<CollisionManifold>& collisions, const std::vector<uint32_t>& ids);
+	void StorePairs(const std::vector<CollisionManifold>& collisions, const std::vector<uint32_t>& ids);
 	float FindPairImpulse(uint32_t idA, uint32_t idB) const;
 
 	// warm starting data for sphere vs sphere

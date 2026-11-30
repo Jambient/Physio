@@ -9,6 +9,7 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/packing.hpp>
+#include <glm/vec3.hpp>
 
 #include "Application.h"
 #include "Callbacks.h"
@@ -26,9 +27,22 @@
 
 using namespace std::chrono;
 
-// error handling for glfw and opengl
 namespace
 {
+	// physics
+	constexpr float fixedTimeStep = 1.0f / 60.0f;
+	constexpr int maxStepsPerFrame = 4;
+
+	// camera
+	constexpr float cameraSpeed = 30.0f;
+	constexpr float mouseSensitivity = 0.1f;
+
+	// solver slab colours
+	constexpr glm::vec3 evenSlabColour = glm::vec3(0.20f, 0.45f, 0.90f);
+	constexpr glm::vec3 oddSlabColour = glm::vec3(0.15f, 0.75f, 0.55f);
+	constexpr glm::vec3 crossingSlabColour = glm::vec3(1.0f, 0.45f, 0.10f);
+
+	// error handling for glfw and opengl
 	void PrintGlfwError(int code, const char* description)
 	{
 		std::cerr << "GLFW error " << code << ": " << description << "\n";
@@ -180,13 +194,13 @@ void Application::BuildSphereInstances()
 	{
 		const glm::vec3& position = m_world->positions[i];
 
-		glm::vec3 colour;
-		if (m_gridCellColouring)
+		glm::vec3 colour = glm::vec3(1.0f);
+		if (m_sphereColouring == SphereColouring::GridCell)
 		{
 			size_t cellIndex = m_world->grid->CellToID(m_world->grid->WorldToCell(position));
 			colour = m_world->grid->IndexToColor(cellIndex);
 		}
-		else
+		else if (m_sphereColouring == SphereColouring::Speed)
 		{
 			// fade to white as the sphere speeds up
 			const glm::vec3& velocity = m_world->velocities[i];
@@ -195,6 +209,42 @@ void Application::BuildSphereInstances()
 		}
 
 		m_sphereInstances[i] = { position, glm::packUnorm4x8(glm::vec4(colour, 1.0f)) };
+	}
+
+	if (m_sphereColouring == SphereColouring::SolverSlab)
+	{
+		ColourSolverSlabs();
+	}
+}
+
+void Application::ColourSolverSlabs()
+{
+	const std::vector<Slab>& slabs = m_world->Slabs();
+	if (slabs.empty()) return;
+
+	const uint32_t sphereCount = static_cast<uint32_t>(m_sphereInstances.size());
+
+	const uint32_t evenColour = glm::packUnorm4x8(glm::vec4(evenSlabColour, 1.0f));
+	const uint32_t oddColour = glm::packUnorm4x8(glm::vec4(oddSlabColour, 1.0f));
+	const uint32_t crossingColour = glm::packUnorm4x8(glm::vec4(crossingSlabColour, 1.0f));
+
+	// colour the contained slab spheres
+	for (size_t slab = 0; slab < slabs.size(); slab++)
+	{
+		const uint32_t colour = slab % 2 == 0 ? evenColour : oddColour;
+		for (uint32_t i = slabs[slab].sphereStart; i < std::min(slabs[slab].sphereEnd, sphereCount); i++)
+		{
+			m_sphereInstances[i].colour = colour;
+		}
+	}
+
+	// colour the spheres on the borders of the slabs (last slab doesnt have a border after it so skip it)
+	for (size_t slab = 0; slab < slabs.size() - 1; slab++)
+	{
+		for (uint32_t i = slabs[slab].lastLayerStart; i < std::min(slabs[slab].nextSlabFirstLayerEnd, sphereCount); i++)
+		{
+			m_sphereInstances[i].colour = crossingColour;
+		}
 	}
 }
 
@@ -415,10 +465,16 @@ void Application::DrawUI()
 	ImGui::SliderInt("Position Iterations", &m_world->config.positionIterations, 0, 20);
 	ImGui::SliderFloat("Position Correction Percentage", &m_world->config.positionCorrection, 0.0f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Gravity", &m_world->config.gravity, -50.0f, 0.0f, "%.2f");
+	ImGui::SliderInt("Solver Slabs", &m_world->config.solverSlabCount, 1, 64);
 	ImGui::End();
 
 	ImGui::Begin("Rendering Settings");
-	ImGui::Checkbox("Show Grid Cell Colours", &m_gridCellColouring);
+	const char* colouringNames[] = { "Speed", "Grid Cells", "Solver Slabs" };
+	int colouring = static_cast<int>(m_sphereColouring);
+	if (ImGui::Combo("Sphere Colours", &colouring, colouringNames, IM_ARRAYSIZE(colouringNames)))
+	{
+		m_sphereColouring = static_cast<SphereColouring>(colouring);
+	}
 	ImGui::Checkbox("Show Walls", &m_showWalls);
 	ImGui::Checkbox("Show Impostor Quads", &m_showQuads);
 	if (ImGui::Checkbox("VSync", &m_vsync))

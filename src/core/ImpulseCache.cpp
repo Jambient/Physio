@@ -23,13 +23,8 @@ void ImpulseCache::Store(const std::vector<PaddedChunkCollisions>& chunks, const
 	// counting sort of the pairs by their lower id
 	for (const PaddedChunkCollisions& chunk : chunks)
 	{
-		for (const CollisionManifold& collision : chunk.collisions)
-		{
-			if (collision.normalImpulse > 0.0f)
-			{
-				m_starts[std::min(ids[collision.sphereA], ids[collision.sphereB]) + 1]++;
-			}
-		}
+		CountPairs(chunk.collisions, ids);
+		CountPairs(chunk.crossingCollisions, ids);
 
 		for (const PlaneContact& contact : chunk.planeContacts)
 		{
@@ -47,22 +42,40 @@ void ImpulseCache::Store(const std::vector<PaddedChunkCollisions>& chunks, const
 
 	for (const PaddedChunkCollisions& chunk : chunks)
 	{
-		for (const CollisionManifold& collision : chunk.collisions)
-		{
-			if (collision.normalImpulse > 0.0f)
-			{
-				const uint32_t idA = ids[collision.sphereA];
-				const uint32_t idB = ids[collision.sphereB];
-				const uint32_t target = m_cursors[std::min(idA, idB)]++;
-				m_pairImpulses[target] = { std::max(idA, idB), collision.normalImpulse };
-			}
-		}
+		StorePairs(chunk.collisions, ids);
+		StorePairs(chunk.crossingCollisions, ids);
+	}
+}
+
+void ImpulseCache::CountPairs(const std::vector<CollisionManifold>& collisions, const std::vector<uint32_t>& ids)
+{
+	for (const CollisionManifold& collision : collisions)
+	{
+		if (collision.normalImpulse <= 0.0f) continue; // spheres are not moving towards each other
+
+		m_starts[std::min(ids[collision.sphereA], ids[collision.sphereB]) + 1]++;
+	}
+}
+
+void ImpulseCache::StorePairs(const std::vector<CollisionManifold>& collisions, const std::vector<uint32_t>& ids)
+{
+	for (const CollisionManifold& collision : collisions)
+	{
+		if (collision.normalImpulse <= 0.0f) continue; // spheres are not moving towards each other
+
+		const uint32_t target = m_cursors[std::min(ids[collision.sphereA], ids[collision.sphereB])]++;
+		m_pairImpulses[target] = { std::max(ids[collision.sphereA], ids[collision.sphereB]), collision.normalImpulse };
 	}
 }
 
 void ImpulseCache::Load(PaddedChunkCollisions& chunk, const std::vector<uint32_t>& ids) const
 {
 	for (CollisionManifold& collision : chunk.collisions)
+	{
+		collision.normalImpulse = FindPairImpulse(ids[collision.sphereA], ids[collision.sphereB]);
+	}
+
+	for (CollisionManifold& collision : chunk.crossingCollisions)
 	{
 		collision.normalImpulse = FindPairImpulse(ids[collision.sphereA], ids[collision.sphereB]);
 	}

@@ -25,6 +25,9 @@ struct PhysicsConfig
 	// The percentage of the penetration depth that will be fixed
 	float positionCorrection = 0.2f;
 
+	// How many slabs the solver aims to split the world into
+	int solverSlabCount = 32;
+
 	// The number of threads that run the physics, this is only read once
 	int threadCount = static_cast<int>(std::thread::hardware_concurrency());
 

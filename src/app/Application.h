@@ -12,6 +12,13 @@ class World;
 class Camera;
 class ProfileNode;
 
+enum class SphereColouring
+{
+	Speed,
+	GridCell,
+	SolverSlab
+};
+
 class Application
 {
 public:
@@ -33,6 +40,7 @@ private:
 	void UpdateCamera(float deltaTime);
 	void Display();
 	void BuildSphereInstances();
+	void ColourSolverSlabs();
 	void UpdateRecording();
 
 	void DrawUI();
@@ -46,7 +54,7 @@ private:
 
 	std::vector<SphereInstance> m_sphereInstances;
 
-	bool m_gridCellColouring = false;
+	SphereColouring m_sphereColouring = SphereColouring::Speed;
 	bool m_showWalls = false;
 	bool m_showQuads = false;
 	bool m_vsync = true;
@@ -59,15 +67,11 @@ private:
 	std::string m_recordFile = "profiler-results.csv";
 	int m_framesRendered = 0;
 
-	static constexpr float fixedTimeStep = 1.0f / 60.0f;
-	static constexpr int maxStepsPerFrame = 4;
 	float m_timeAccumulator = 0.0f;
 	int m_lastFrameStepCount = 0;
 	std::chrono::steady_clock::time_point m_lastUpdateTime;
 
 	// camera controls
-	static constexpr float cameraSpeed = 30.0f;
-	static constexpr float mouseSensitivity = 0.1f;
 	bool m_mouseLook = false;
 	glm::dvec2 m_lastCursorPosition = glm::dvec2(0.0);
 

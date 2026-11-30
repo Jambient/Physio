@@ -2,4 +2,4 @@
 #include <cstdint>
 #include <math.h>
 
-#define MAX_OBJECTS 100000
+#define MAX_OBJECTS 200000
