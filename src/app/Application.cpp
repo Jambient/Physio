@@ -4,12 +4,13 @@
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
-#include <string>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/matrix.hpp>
 #include <glm/packing.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 #include "Application.h"
 #include "Callbacks.h"
@@ -20,7 +21,6 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "Profiler.h"
-#include "MemoryTracker.h"
 #include "Scene.h"
 
 #include "TrackerMacros.h"
@@ -30,17 +30,20 @@ using namespace std::chrono;
 namespace
 {
 	// physics
-	constexpr float fixedTimeStep = 1.0f / 60.0f;
-	constexpr int maxStepsPerFrame = 4;
+	constexpr float kFixedTimeStep = 1.0f / 60.0f;
+	constexpr int kMaxStepsPerFrame = 4;
 
 	// camera
-	constexpr float cameraSpeed = 30.0f;
-	constexpr float mouseSensitivity = 0.1f;
+	constexpr float kSlowCameraScale = 0.25f;
+	constexpr float kMouseSensitivity = 0.1f;
 
 	// solver slab colours
-	constexpr glm::vec3 evenSlabColour = glm::vec3(0.20f, 0.45f, 0.90f);
-	constexpr glm::vec3 oddSlabColour = glm::vec3(0.15f, 0.75f, 0.55f);
-	constexpr glm::vec3 crossingSlabColour = glm::vec3(1.0f, 0.45f, 0.10f);
+	constexpr glm::vec3 kEvenSlabColour = glm::vec3(0.20f, 0.45f, 0.90f);
+	constexpr glm::vec3 kOddSlabColour = glm::vec3(0.15f, 0.75f, 0.55f);
+	constexpr glm::vec3 kCrossingSlabColour = glm::vec3(1.0f, 0.45f, 0.10f);
+
+	// how often the average step time is updated
+	constexpr steady_clock::duration kStatsInterval = milliseconds(500);
 
 	// error handling for glfw and opengl
 	void PrintGlfwError(int code, const char* description)
@@ -58,7 +61,10 @@ namespace
 
 Application::Application(int argc, char* argv[])
 {
-	ParseOptions(argc, argv);
+	m_options = ParseOptions(argc, argv);
+	m_sphereCount = m_options.sphereCount;
+	m_seed = m_options.seed;
+	m_vsync = m_options.vsync;
 
 	InitWindow(std::filesystem::absolute(argv[0]).parent_path() / "shaders");
 
@@ -66,8 +72,8 @@ Application::Application(int argc, char* argv[])
 	InitScene();
 
 	m_camera = new Camera(glm::vec3(10.0f, 10.0f, 50.0f), glm::vec3(0.0f, 180.0f, 0.0f));
-	m_applicationStartTime = steady_clock::now();
-	m_lastUpdateTime = m_applicationStartTime;
+	m_lastUpdateTime = steady_clock::now();
+	m_stepIntervalStart = m_lastUpdateTime;
 }
 
 Application::~Application()
@@ -105,28 +111,97 @@ void Application::Update()
 	const steady_clock::time_point now = steady_clock::now();
 	const duration<float> frameTime = now - m_lastUpdateTime;
 	m_lastUpdateTime = now;
-	m_timeAccumulator += std::min(frameTime.count(), fixedTimeStep * maxStepsPerFrame);
+
+	if (m_paused)
+	{
+		m_timeAccumulator = 0.0f;
+	}
+	else
+	{
+		// scaling the time changes how often steps run
+		const float scaledTime = frameTime.count() * m_timeScale;
+		m_timeAccumulator += std::min(scaledTime, kFixedTimeStep * kMaxStepsPerFrame);
+	}
 
 	{
 		PROFILE_SCOPE("Physics");
+		const steady_clock::time_point physicsStart = steady_clock::now();
 
-		m_lastFrameStepCount = 0;
-		while (m_timeAccumulator >= fixedTimeStep)
+		int steps = 0;
+		while (m_timeAccumulator >= kFixedTimeStep)
 		{
-			m_world->Update(fixedTimeStep);
-			m_timeAccumulator -= fixedTimeStep;
-			m_lastFrameStepCount++;
+			StepWorld();
+			m_timeAccumulator -= kFixedTimeStep;
+			steps++;
 		}
+
+		// single pending steps set when the application is paused
+		while (m_pendingSteps > 0)
+		{
+			StepWorld();
+			steps++;
+			m_pendingSteps--;
+		}
+
+		m_totalSteps += steps;
+		m_intervalSteps += steps;
+		m_intervalStepTime += duration<double, std::milli>(steady_clock::now() - physicsStart).count();
+	}
+
+	// average time per physics step
+	if (now - m_stepIntervalStart >= kStatsInterval)
+	{
+		if (m_intervalSteps > 0)
+		{
+			m_averageStepTime = m_intervalStepTime / m_intervalSteps;
+		}
+		m_intervalSteps = 0;
+		m_intervalStepTime = 0.0;
+		m_stepIntervalStart = now;
 	}
 
 	UpdateCamera(frameTime.count());
+}
+
+void Application::StepWorld()
+{
+	// save physics state before updating
+	if (m_smoothMotion)
+	{
+		PROFILE_SCOPE("Store Previous Positions");
+		StorePreviousPositions();
+	}
+
+	m_world->Update(kFixedTimeStep);
+}
+
+void Application::StorePreviousPositions()
+{
+	// stored by id since the world re-sorts the spheres every step
+	const std::vector<uint32_t>& ids = m_world->Ids();
+	m_previousPositions.resize(ids.size());
+	for (size_t i = 0; i < ids.size(); i++)
+	{
+		m_previousPositions[ids[i]] = m_world->positions[i];
+	}
+}
+
+void Application::SetPaused(bool paused)
+{
+	m_paused = paused;
+
+	if (!m_paused && m_smoothMotion)
+	{
+		StorePreviousPositions();
+	}
 }
 
 void Application::UpdateCamera(float deltaTime)
 {
 	if (ImGui::GetIO().WantCaptureKeyboard) return;
 
-	const float distance = cameraSpeed * deltaTime;
+	const bool slow = glfwGetKey(m_window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(m_window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+	const float distance = m_cameraSpeed * (slow ? kSlowCameraScale : 1.0f) * deltaTime;
 	const glm::vec3 forward = m_camera->GetForwardVector() * distance;
 	const glm::vec3 right = m_camera->GetRightVector() * distance;
 	const glm::vec3 up = m_camera->GetUpVector() * distance;
@@ -141,24 +216,26 @@ void Application::UpdateCamera(float deltaTime)
 
 void Application::Display()
 {
+	int width = 0, height = 0;
+	glfwGetFramebufferSize(m_window, &width, &height);
+
+	// a minimised window has a size of 0
+	const bool visible = width > 0 && height > 0;
+	const float aspect = visible ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
+	const glm::mat4 view = m_camera->GetViewMatrix();
+	const glm::mat4 projection = glm::perspective(glm::radians(m_fieldOfView), aspect, 0.1f, 300.0f);
+
 	{
 		PROFILE_SCOPE("Draw UI");
-		DrawUI();
+		DrawUI(projection * view);
 	}
 
 	{
 		PROFILE_SCOPE("Render");
 
-		int width = 0, height = 0;
-		glfwGetFramebufferSize(m_window, &width, &height);
-
-		// make sure the window isnt minimised
-		if (width > 0 && height > 0)
+		if (visible)
 		{
-			const float aspect = static_cast<float>(width) / static_cast<float>(height);
-			const glm::mat4 projection = glm::perspective(glm::radians(45.0f), aspect, 0.1f, 300.0f);
-
-			m_renderer->BeginFrame(width, height, m_camera->GetViewMatrix(), projection);
+			m_renderer->BeginFrame(width, height, view, projection);
 
 			BuildSphereInstances();
 			m_renderer->DrawSpheres(m_sphereInstances, m_world->config.sphereRadius, m_showQuads);
@@ -190,9 +267,20 @@ void Application::BuildSphereInstances()
 	const size_t sphereCount = m_world->SphereCount();
 	m_sphereInstances.resize(sphereCount);
 
+	const bool interpolate = m_smoothMotion && !m_paused && m_previousPositions.size() == sphereCount;
+	const float alpha = m_timeAccumulator / kFixedTimeStep;
+	const std::vector<uint32_t>& ids = m_world->Ids();
+
 	for (size_t i = 0; i < sphereCount; i++)
 	{
 		const glm::vec3& position = m_world->positions[i];
+
+		// drawn between the previous and current step
+		glm::vec3 drawPosition = position;
+		if (interpolate)
+		{
+			drawPosition = glm::mix(m_previousPositions[ids[i]], position, alpha);
+		}
 
 		glm::vec3 colour = glm::vec3(1.0f);
 		if (m_sphereColouring == SphereColouring::GridCell)
@@ -208,7 +296,7 @@ void Application::BuildSphereInstances()
 			colour = glm::mix(m_world->colors[i], glm::vec3(1.0f), t);
 		}
 
-		m_sphereInstances[i] = { position, glm::packUnorm4x8(glm::vec4(colour, 1.0f)) };
+		m_sphereInstances[i] = { drawPosition, glm::packUnorm4x8(glm::vec4(colour, 1.0f)) };
 	}
 
 	if (m_sphereColouring == SphereColouring::SolverSlab)
@@ -224,9 +312,9 @@ void Application::ColourSolverSlabs()
 
 	const uint32_t sphereCount = static_cast<uint32_t>(m_sphereInstances.size());
 
-	const uint32_t evenColour = glm::packUnorm4x8(glm::vec4(evenSlabColour, 1.0f));
-	const uint32_t oddColour = glm::packUnorm4x8(glm::vec4(oddSlabColour, 1.0f));
-	const uint32_t crossingColour = glm::packUnorm4x8(glm::vec4(crossingSlabColour, 1.0f));
+	const uint32_t evenColour = glm::packUnorm4x8(glm::vec4(kEvenSlabColour, 1.0f));
+	const uint32_t oddColour = glm::packUnorm4x8(glm::vec4(kOddSlabColour, 1.0f));
+	const uint32_t crossingColour = glm::packUnorm4x8(glm::vec4(kCrossingSlabColour, 1.0f));
 
 	// colour the contained slab spheres
 	for (size_t slab = 0; slab < slabs.size(); slab++)
@@ -250,12 +338,20 @@ void Application::ColourSolverSlabs()
 
 void Application::OnKey(int key, int action)
 {
-	if (key == GLFW_KEY_SPACE && action == GLFW_PRESS)
+	if (action != GLFW_PRESS || ImGui::GetIO().WantCaptureKeyboard) return;
+
+	if (key == GLFW_KEY_SPACE)
 	{
-		for (glm::vec3& velocity : m_world->velocities)
-		{
-			velocity.y += 10.0f;
-		}
+		SetPaused(!m_paused);
+	}
+	else if (key == GLFW_KEY_H)
+	{
+		m_hideUI = !m_hideUI;
+		m_boundsHandles.Release();
+	}
+	else if (key == GLFW_KEY_N && m_paused)
+	{
+		m_pendingSteps++;
 	}
 }
 
@@ -289,7 +385,7 @@ void Application::OnCursorMove(double x, double y)
 	const glm::vec2 offset = glm::vec2(position - m_lastCursorPosition);
 	m_lastCursorPosition = position;
 
-	m_camera->OffsetRotation(glm::vec3(offset.y, -offset.x, 0.0f) * mouseSensitivity);
+	m_camera->OffsetRotation(glm::vec3(offset.y, -offset.x, 0.0f) * kMouseSensitivity);
 }
 
 void Application::InitWindow(const std::filesystem::path& shaderDirectory)
@@ -337,13 +433,14 @@ void Application::InitWindow(const std::filesystem::path& shaderDirectory)
 		glfwSetInputMode(m_window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
 	}
 
-	// installed before imgui so it calls ours after its own
+	// initialise before imgui
 	Callbacks::Init(m_window, this);
 
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+	io.IniFilename = nullptr;
 
 	ImGui_ImplGlfw_InitForOpenGL(m_window, true);
 	ImGui_ImplOpenGL3_Init("#version 460 core");
@@ -351,62 +448,23 @@ void Application::InitWindow(const std::filesystem::path& shaderDirectory)
 	m_renderer = new Renderer(shaderDirectory, MAX_OBJECTS);
 }
 
-void Application::ParseOptions(int argc, char* argv[])
-{
-	// anything not recognised is ignored
-	for (int i = 1; i < argc; i++)
-	{
-		const std::string arg = argv[i];
-
-		if (arg == "--no-vsync")
-		{
-			m_vsync = false;
-			continue;
-		}
-
-		if (i + 1 >= argc) break;
-		const std::string value = argv[i + 1];
-
-		try
-		{
-			// initial starting sphere count
-			if (arg == "--spheres") m_sphereCount = std::clamp(std::stoi(value), 1, MAX_OBJECTS);
-			// seed used for randomised spawning
-			else if (arg == "--seed") m_seed = std::stoi(value);
-			// the number of frames to record the application for
-			else if (arg == "--record") m_recordFrames = std::max(std::stoi(value), 0);
-			// the amount of frames the application should run for, before recording is started
-			else if (arg == "--warmup") m_recordWarmupFrames = std::max(std::stoi(value), 1);
-			// the file path where the csv data should be written
-			else if (arg == "--out") m_recordFile = value;
-			else continue;
-		}
-		catch (const std::exception&)
-		{
-			std::cerr << "Invalid value for " << arg << ": " << value << "\n";
-		}
-
-		i++;
-	}
-}
-
 void Application::UpdateRecording()
 {
-	if (m_recordFrames <= 0) return;
+	if (m_options.recordFrames <= 0) return;
 
 	Profiler& profiler = Profiler::Get();
 	m_framesRendered++;
 
-	if (m_framesRendered == m_recordWarmupFrames)
+	if (m_framesRendered == m_options.recordWarmupFrames)
 	{
 		profiler.SetRecording(true);
 	}
-	else if (profiler.IsRecording() && profiler.GetRecordedFrames().size() >= static_cast<size_t>(m_recordFrames))
+	else if (profiler.IsRecording() && profiler.GetRecordedFrames().size() >= static_cast<size_t>(m_options.recordFrames))
 	{
 		// once recording is finished the window should be closed
 		profiler.SetRecording(false);
-		profiler.WriteCSV(m_recordFile);
-		std::cout << "Recorded " << m_recordFrames << " frames to " << m_recordFile << "\n";
+		profiler.WriteCSV(m_options.recordFile);
+		std::cout << "Recorded " << m_options.recordFrames << " frames to " << m_options.recordFile << "\n";
 		glfwSetWindowShouldClose(m_window, GLFW_TRUE);
 	}
 }
@@ -414,217 +472,5 @@ void Application::UpdateRecording()
 void Application::InitScene()
 {
 	SpawnSpheres(*m_world, m_sphereCount, static_cast<uint32_t>(m_seed));
-}
-
-void Application::DrawUI()
-{
-	auto now = steady_clock::now();
-	const duration<float> runningTime = now - m_applicationStartTime;
-
-	ImGui_ImplOpenGL3_NewFrame();
-	ImGui_ImplGlfw_NewFrame();
-	ImGui::NewFrame();
-	ImGuiIO& io = ImGui::GetIO();
-
-	ImGui::Begin("Application Stats");
-	ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
-	ImGui::Text("Total running time: %.3f s", runningTime.count());
-	ImGui::Text("Physics steps this frame: %d", m_lastFrameStepCount);
-	ImGui::End();
-
-	ImGui::Begin("Profiler Stats");
-
-	Profiler& profiler = Profiler::Get();
-	if (!profiler.IsRecording())
-	{
-		if (ImGui::Button("Start Recording"))
-		{
-			profiler.SetRecording(true);
-		}
-	}
-	else
-	{
-		ImGui::Text("Recording: %zu frames", profiler.GetRecordedFrames().size());
-		if (ImGui::Button("Stop and Save CSV"))
-		{
-			profiler.SetRecording(false);
-			profiler.WriteCSV("profiler-results.csv");
-		}
-	}
-
-	ProfileNode* root = profiler.GetRoot();
-	if (root != nullptr)
-	{
-		DrawProfilerNode(root);
-	}
-
-	ImGui::End();
-
-	ImGui::Begin("Physics Settings");
-	ImGui::SliderInt("Velocity Iterations", &m_world->config.velocityIterations, 1, 20);
-	ImGui::SliderInt("Position Iterations", &m_world->config.positionIterations, 0, 20);
-	ImGui::SliderFloat("Position Correction Percentage", &m_world->config.positionCorrection, 0.0f, 1.0f, "%.2f");
-	ImGui::SliderFloat("Gravity", &m_world->config.gravity, -50.0f, 0.0f, "%.2f");
-	ImGui::SliderInt("Solver Slabs", &m_world->config.solverSlabCount, 1, 64);
-	ImGui::End();
-
-	ImGui::Begin("Rendering Settings");
-	const char* colouringNames[] = { "Speed", "Grid Cells", "Solver Slabs" };
-	int colouring = static_cast<int>(m_sphereColouring);
-	if (ImGui::Combo("Sphere Colours", &colouring, colouringNames, IM_ARRAYSIZE(colouringNames)))
-	{
-		m_sphereColouring = static_cast<SphereColouring>(colouring);
-	}
-	ImGui::Checkbox("Show Walls", &m_showWalls);
-	ImGui::Checkbox("Show Impostor Quads", &m_showQuads);
-	if (ImGui::Checkbox("VSync", &m_vsync))
-	{
-		glfwSwapInterval(m_vsync ? 1 : 0);
-	}
-	ImGui::End();
-
-	ImGui::Begin("Debug Values");
-	ImGui::Text("Collision Count: %zu", m_world->lastCollisionCount);
-	ImGui::End();
-
-	ImGui::Begin("Scene");
-	ImGui::SliderFloat("Minimum X", &m_world->config.boundsMin.x, -100.0f, m_world->config.boundsMax.x - 5.0f, "%.1f");
-	ImGui::SliderFloat("Minimum Z", &m_world->config.boundsMin.z, -100.0f, m_world->config.boundsMax.z - 5.0f, "%.1f");
-	ImGui::SliderFloat("Maximum X", &m_world->config.boundsMax.x, m_world->config.boundsMin.x + 5.0f, 100.0f, "%.1f");
-	ImGui::SliderFloat("Maximum Z", &m_world->config.boundsMax.z, m_world->config.boundsMin.z + 5.0f, 100.0f, "%.1f");
-
-	ImGui::SliderInt("Sphere Count", &m_sphereCount, 1, MAX_OBJECTS);
-	ImGui::InputInt("Seed", &m_seed);
-	if (ImGui::Button("Reset"))
-	{
-		m_world->Clear();
-		InitScene();
-	}
-
-	ImGui::Text("Push Objects");
-	if (ImGui::Button("Push Left"))
-	{
-		for (glm::vec3& velocity : m_world->velocities)
-		{
-			velocity.x -= 10.0f;
-		}
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("Push Right"))
-	{
-		for (glm::vec3& velocity : m_world->velocities)
-		{
-			velocity.x += 10.0f;
-		}
-	}
-	if (ImGui::Button("Push Forward"))
-	{
-		for (glm::vec3& velocity : m_world->velocities)
-		{
-			velocity.z += 10.0f;
-		}
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("Push Back"))
-	{
-		for (glm::vec3& velocity : m_world->velocities)
-		{
-			velocity.z -= 10.0f;
-		}
-	}
-	if (ImGui::Button("Push Up"))
-	{
-		for (glm::vec3& velocity : m_world->velocities)
-		{
-			velocity.y += 10.0f;
-		}
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("Push Down"))
-	{
-		for (glm::vec3& velocity : m_world->velocities)
-		{
-			velocity.y -= 10.0f;
-		}
-	}
-	ImGui::End();
-
-	ImGui::Begin("Memory Tracker");
-#ifdef MEMORY_TRACKING
-	MemoryTracker& memoryTracker = MemoryTracker::Get();
-
-	ImGui::Text("Allocations: %d", memoryTracker.GetAllocationCount());
-	ImGui::Text("Total Size: %.2f KB", memoryTracker.GetAllocationSize() / 1024.0f);
-	if (ImGui::Button("Walk the Heap"))
-	{
-		memoryTracker.WalkTheHeap();
-	}
-
-	if (ImGui::Button("Corrupt Heap"))
-	{
-		char* buf = new char[16];
-		const char* msg = "Hello World Overflow";
-
-		memcpy(buf, msg, strlen(msg));
-	}
-
-	if (ImGui::Button("Measure Top Allocations"))
-	{
-		m_topAllocations = memoryTracker.CalculateTopAllocations();
-	}
-	if (m_topAllocations.size() > 0)
-	{
-		size_t displayCount = std::min<size_t>(10, m_topAllocations.size());
-
-		if (ImGui::BeginTable("TopFiles", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
-		{
-			ImGui::TableSetupColumn("File");
-			ImGui::TableSetupColumn("Total Bytes");
-			ImGui::TableHeadersRow();
-
-			for (size_t i = 0; i < displayCount; i++)
-			{
-				ImGui::TableNextRow();
-				ImGui::TableSetColumnIndex(0); ImGui::Text("%s", m_topAllocations[i].first.c_str());
-				ImGui::TableSetColumnIndex(1); ImGui::Text("%.2f KB", m_topAllocations[i].second / 1024.0f);
-			}
-
-			ImGui::EndTable();
-		}
-
-	}
-#else
-	ImGui::Text("Memory tracking is disabled in release builds");
-#endif
-
-	ImGui::End();
-
-	ImGui::Render();
-}
-
-void Application::DrawProfilerNode(ProfileNode* node)
-{
-	if (!node) return;
-
-	bool hasChildren = !node->children.empty();
-
-	if (hasChildren)
-	{
-		if (ImGui::TreeNode((void*)node, "%s: %.2f ms", node->GetName().c_str(), node->GetTime()))
-		{
-			for (auto& pair : node->children)
-			{
-				DrawProfilerNode(pair.second.get());
-			}
-
-			ImGui::TreePop();
-		}
-	}
-	else
-	{
-		ImGui::TreeNodeEx((void*)node,
-			ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen,
-			"%s: %.2f ms",
-			node->GetName().c_str(), node->GetTime());
-	}
+	StorePreviousPositions();
 }

@@ -1,13 +1,18 @@
 # windowed app that renders the simulation
 add_executable(physio_app
     main.cpp
+    AppOptions.cpp
     Application.cpp
+    ApplicationUI.cpp
+    BoundsHandles.cpp
     Callbacks.cpp
     Camera.cpp
     Renderer.cpp
     Shader.cpp
 
+    AppOptions.h
     Application.h
+    BoundsHandles.h
     Callbacks.h
     Camera.h
     Renderer.h

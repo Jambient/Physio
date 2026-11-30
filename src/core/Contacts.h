@@ -18,7 +18,7 @@ struct Plane
 	glm::vec3 normal;
 	float distance;
 };
-constexpr uint32_t planeCount = 5;
+constexpr uint32_t kPlaneCount = 5;
 
 struct PlaneContact
 {

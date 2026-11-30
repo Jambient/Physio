@@ -13,18 +13,16 @@ public:
 	void Start();
 	void End();
 
-	// clears the time measured so far this frame
 	void Reset();
-
-	// stores this frame's time as the last completed frame
 	void FinishFrame();
+	void FinishInterval(int frameCount);
 
 	ProfileNode* GetParent() const { return m_parent; }
 	const std::string& GetName() const { return m_name; }
 	size_t GetIndex() const { return m_index; }
 
-	// the time from the last completed frame, so it is never partway through being measured
 	double GetTime() const { return m_lastFrameTime; }
+	double GetAverageTime() const { return m_averageTime; }
 
 public:
 	std::map<std::string, std::unique_ptr<ProfileNode>> children;
@@ -35,6 +33,8 @@ private:
 	size_t m_index;
 	double m_currentTime;
 	double m_lastFrameTime;
+	double m_intervalTime;
+	double m_averageTime;
 	std::chrono::steady_clock::time_point m_startTime;
 };
 
@@ -51,16 +51,12 @@ public:
 
 	void Start(const std::string& name);
 	void End();
-
-	// removes every node and recorded frame
 	void Clear();
 
-	// recording mode writes all recorded data to a csv
 	void SetRecording(bool recording);
 	bool IsRecording() const { return m_recording; }
 	const std::vector<std::vector<double>>& GetRecordedFrames() const { return m_recordedFrames; }
 
-	// the full path of each node
 	std::vector<std::string> GetNodePaths() const;
 	bool WriteCSV(const std::string& fileName) const;
 
@@ -76,6 +72,10 @@ private:
 	bool m_frameOpen = false;
 	bool m_recording = false;
 	std::vector<std::vector<double>> m_recordedFrames;
+
+	static constexpr std::chrono::milliseconds kAverageInterval{ 500 };
+	std::chrono::steady_clock::time_point m_intervalStart;
+	int m_intervalFrames = 0;
 };
 
 // raii profiling so that it marks the end time once it goes out of scope

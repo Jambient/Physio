@@ -11,12 +11,12 @@
 #include "TrackerMacros.h"
 
 // shader uniform variable locations
-static constexpr GLint viewLocation = 0;
-static constexpr GLint projectionLocation = 1;
-static constexpr GLint lightDirectionLocation = 2;
-static constexpr GLint radiusLocation = 3; // sphere shader
-static constexpr GLint wallColourLocation = 3; // wall shader
-static constexpr GLint showQuadsLocation = 4; // sphere shader
+static constexpr GLint kViewLocation = 0;
+static constexpr GLint kProjectionLocation = 1;
+static constexpr GLint kLightDirectionLocation = 2;
+static constexpr GLint kRadiusLocation = 3; // sphere shader
+static constexpr GLint kWallColourLocation = 3; // wall shader
+static constexpr GLint kShowQuadsLocation = 4; // sphere shader
 
 static const glm::vec3 lightDirection = glm::normalize(glm::vec3(0.4f, 1.0f, 0.3f));
 
@@ -97,11 +97,11 @@ void Renderer::DrawSpheres(const std::vector<SphereInstance>& spheres, float rad
 
 	// set up sphere shader
 	glUseProgram(m_sphereProgram);
-	glUniformMatrix4fv(viewLocation, 1, GL_FALSE, glm::value_ptr(m_view));
-	glUniformMatrix4fv(projectionLocation, 1, GL_FALSE, glm::value_ptr(m_projection));
-	glUniform3fv(lightDirectionLocation, 1, glm::value_ptr(m_viewLightDirection));
-	glUniform1f(radiusLocation, radius);
-	glUniform1i(showQuadsLocation, showQuads ? 1 : 0);
+	glUniformMatrix4fv(kViewLocation, 1, GL_FALSE, glm::value_ptr(m_view));
+	glUniformMatrix4fv(kProjectionLocation, 1, GL_FALSE, glm::value_ptr(m_projection));
+	glUniform3fv(kLightDirectionLocation, 1, glm::value_ptr(m_viewLightDirection));
+	glUniform1f(kRadiusLocation, radius);
+	glUniform1i(kShowQuadsLocation, showQuads ? 1 : 0);
 
 	// one quad per sphere
 	glBindVertexArray(m_sphereVao);
@@ -123,10 +123,10 @@ void Renderer::DrawWalls(const glm::vec3& boundsMin, const glm::vec3& boundsMax,
 	glNamedBufferSubData(m_wallBuffer, 0, m_wallVertices.size() * sizeof(WallVertex), m_wallVertices.data());
 
 	glUseProgram(m_wallProgram);
-	glUniformMatrix4fv(viewLocation, 1, GL_FALSE, glm::value_ptr(m_view));
-	glUniformMatrix4fv(projectionLocation, 1, GL_FALSE, glm::value_ptr(m_projection));
-	glUniform3fv(lightDirectionLocation, 1, glm::value_ptr(m_viewLightDirection));
-	glUniform3f(wallColourLocation, 0.5f, 0.5f, 0.5f);
+	glUniformMatrix4fv(kViewLocation, 1, GL_FALSE, glm::value_ptr(m_view));
+	glUniformMatrix4fv(kProjectionLocation, 1, GL_FALSE, glm::value_ptr(m_projection));
+	glUniform3fv(kLightDirectionLocation, 1, glm::value_ptr(m_viewLightDirection));
+	glUniform3f(kWallColourLocation, 0.5f, 0.5f, 0.5f);
 
 	glBindVertexArray(m_wallVao);
 	glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_wallVertices.size()));

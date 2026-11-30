@@ -17,7 +17,7 @@ void ImpulseCache::Store(const std::vector<PaddedChunkCollisions>& chunks, const
 
 	const size_t sphereCount = ids.size();
 
-	m_planeImpulses.assign(sphereCount * planeCount, 0.0f);
+	m_planeImpulses.assign(sphereCount * kPlaneCount, 0.0f);
 	m_starts.assign(sphereCount + 1, 0);
 
 	// counting sort of the pairs by their lower id
@@ -28,7 +28,7 @@ void ImpulseCache::Store(const std::vector<PaddedChunkCollisions>& chunks, const
 
 		for (const PlaneContact& contact : chunk.planeContacts)
 		{
-			m_planeImpulses[ids[contact.sphere] * planeCount + contact.plane] = contact.normalImpulse;
+			m_planeImpulses[ids[contact.sphere] * kPlaneCount + contact.plane] = contact.normalImpulse;
 		}
 	}
 
@@ -82,7 +82,7 @@ void ImpulseCache::Load(PaddedChunkCollisions& chunk, const std::vector<uint32_t
 
 	for (PlaneContact& contact : chunk.planeContacts)
 	{
-		const size_t index = static_cast<size_t>(ids[contact.sphere]) * planeCount + contact.plane;
+		const size_t index = static_cast<size_t>(ids[contact.sphere]) * kPlaneCount + contact.plane;
 		contact.normalImpulse = index < m_planeImpulses.size() ? m_planeImpulses[index] : 0.0f;
 	}
 }

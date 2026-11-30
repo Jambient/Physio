@@ -537,7 +537,7 @@ void World::BuildPlaneContactsForRange(size_t startIndex, size_t endIndex, std::
 
 	for (size_t i = startIndex; i < endIndex; i++)
 	{
-		for (uint32_t plane = 0; plane < planeCount; plane++)
+		for (uint32_t plane = 0; plane < kPlaneCount; plane++)
 		{
 			if (glm::dot(positions[i], m_planes[plane].normal) - radius < m_planes[plane].distance)
 			{

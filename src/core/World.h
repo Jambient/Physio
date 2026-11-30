@@ -23,6 +23,9 @@ public:
 	// this is available for the debug sphere slab colouring
 	const std::vector<Slab>& Slabs() const { return m_slabs; }
 
+	// this is available for rendering interpolation
+	const std::vector<uint32_t>& Ids() const { return m_ids; }
+
 	void Update(float deltaTime);
 
 private:
@@ -97,7 +100,7 @@ private:
 	std::vector<glm::vec3> m_sortedVelocities;
 	std::vector<glm::vec3> m_sortedColors;
 
-	Plane m_planes[planeCount] = {};
+	Plane m_planes[kPlaneCount] = {};
 
 	std::vector<uint32_t> m_ids;
 	std::vector<uint32_t> m_sortedIds;

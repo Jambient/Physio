@@ -16,7 +16,7 @@ Profiler::Profiler()
 
 void Profiler::BeginFrame()
 {
-	// a frame that was never ended is finished here so its times aren't lost
+	// end a still running frame
 	if (m_frameOpen)
 	{
 		EndFrame();
@@ -36,6 +36,15 @@ void Profiler::EndFrame()
 	m_root->FinishFrame();
 	m_current = m_root.get();
 	m_frameOpen = false;
+
+	m_intervalFrames++;
+	const auto now = std::chrono::steady_clock::now();
+	if (now - m_intervalStart >= kAverageInterval)
+	{
+		m_root->FinishInterval(m_intervalFrames);
+		m_intervalStart = now;
+		m_intervalFrames = 0;
+	}
 
 	if (m_recording)
 	{
@@ -80,6 +89,8 @@ void Profiler::Clear()
 	m_nodes.push_back(m_root.get());
 	m_current = m_root.get();
 	m_frameOpen = false;
+	m_intervalStart = std::chrono::steady_clock::now();
+	m_intervalFrames = 0;
 }
 
 void Profiler::SetRecording(bool recording)
@@ -120,7 +131,6 @@ bool Profiler::WriteCSV(const std::string& fileName) const
 		file << paths[i] << (i + 1 < paths.size() ? "," : "\n");
 	}
 
-	// frames recorded before a node first appeared are shorter, so those columns are written as 0
 	for (const std::vector<double>& frame : m_recordedFrames)
 	{
 		for (size_t i = 0; i < paths.size(); i++)
@@ -139,6 +149,8 @@ ProfileNode::ProfileNode(std::string name, ProfileNode* parent, size_t index)
 	m_index = index;
 	m_currentTime = 0.0;
 	m_lastFrameTime = 0.0;
+	m_intervalTime = 0.0;
+	m_averageTime = 0.0;
 }
 
 void ProfileNode::Start()
@@ -165,9 +177,21 @@ void ProfileNode::Reset()
 void ProfileNode::FinishFrame()
 {
 	m_lastFrameTime = m_currentTime;
+	m_intervalTime += m_currentTime;
 
 	for (auto& pair : children)
 	{
 		pair.second->FinishFrame();
+	}
+}
+
+void ProfileNode::FinishInterval(int frameCount)
+{
+	m_averageTime = m_intervalTime / frameCount;
+	m_intervalTime = 0.0;
+
+	for (auto& pair : children)
+	{
+		pair.second->FinishInterval(frameCount);
 	}
 }
